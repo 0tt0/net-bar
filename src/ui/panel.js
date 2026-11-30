@@ -8,6 +8,25 @@ import { copy, exitIP, loading, masked, phase, reload, state, toggleMask } from 
 import { Card, CardTitle, Copyable, Field, Flag, Icon, Remote, Tag, TX, c, html, latColor, riskColor, scoreColor } from "./theme.js";
 import { t } from "../i18n.js";
 
+/** IP 字段：标签 + 可点击复制的值；mask 时右侧给「隐藏 / 显示」 */
+function IPField(label, value, options = {}) {
+  const shown = value || "";
+  return html`
+    <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+      ${TX(label, { fontSize: 9, textColor: c("dim"), singleLine: true })}
+      <Row gap=${4} alignItems="center">
+        ${shown
+          ? Copyable(shown, () => copy(options.copy || shown), { tooltip: t("点击复制") })
+          : TX("—", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
+        ${options.mask && shown ? TX(masked() ? t("显示") : t("隐藏"), {
+          fontSize: 9, textColor: c("dim"), singleLine: true, cursor: "pointer", shrink: 0,
+          padding: [1, 3], margin: [-1, -3], radius: 3,
+          hover: { background: c("subtle"), textColor: c("text") }, onClick: toggleMask,
+        }) : null}
+      </Row>
+    </Column>`;
+}
+
 const NET_LABEL = net => t(net === "WiFi" ? "WiFi" : net === "以太网" ? "以太网" : net === "VPN" ? "VPN" : net);
 
 // 1. 顶栏
@@ -37,10 +56,10 @@ function Header() {
     </Column>`;
 }
 
-// 2. 本地网络
+// 2. 本地网络：3 行 × 2 列，字段位置与右卡逐行对应
 function LocalCard() {
   const { local, exit } = state.snap;
-  const online = !!(local.ip || exit.ip);
+  const online = !!(local.ip || local.pubIp || exit.ip);
   const name = local.carrier || NET_LABEL(local.net);
   const flagName = /中国/.test(local.area || "") ? flag("CN") : "";
   return Card(html`
@@ -56,26 +75,26 @@ function LocalCard() {
       </Column>
     </Row>
     <Row gap=${8} fillWidth>
-      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
-        ${TX(t("内网IP"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-        ${local.ip ? Copyable(local.ip, () => copy(local.ip)) : TX("—", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
-      </Column>
+      ${IPField(t("公网IP"), local.pubIp)}
       ${Field(t("直连延迟"), state.snap.lat.local ? state.snap.lat.local + "ms" : t("超时"), latColor(state.snap.lat.local))}
     </Row>
     <Row gap=${8} fillWidth>
+      ${IPField(t("内网IP"), local.ip)}
       ${Field(t("IPv4/IPv6"), `${local.ip ? "✓" : "✕"} / ${local.v6 ? "✓" : "✕"}`, local.v6 ? c("green") : c("sub"))}
+    </Row>
+    <Row gap=${8} fillWidth>
       ${Field(t("DNS"), t("系统"))}
+      <Spacer grow=${1} />
     </Row>`);
 }
 
-// 3. 当前代理
+// 3. 当前代理：3 行 × 2 列，与左卡逐行对应
 function ProxyCard() {
   const { exit, lat, quic } = state.snap;
   const score = Math.max(0, Math.min(100, exit.purity || 0));
   const node = prettyName((state.surge && state.surge.node) || exit.city) || t("未识别");
   const flagName = flag(exit.cc);
   const protocol = (state.surge && state.surge.protocol) || "";
-  const ip = exitIP();
   const ring = scoreColor(score);
   const p = score / 100;
 
@@ -102,22 +121,16 @@ function ProxyCard() {
       </Box>
     </Row>
     <Row gap=${8} fillWidth>
+      ${IPField(t("出口IP"), exitIP(), { copy: exit.ip, mask: true })}
       ${Field(t("延迟"), lat.proxy ? lat.proxy + "ms" : t("超时"), latColor(lat.proxy))}
-      ${Field("NAT", state.snap.local.nat || "—", state.snap.local.nat === "Open" ? c("green") : c("amber"))}
     </Row>
     <Row gap=${8} fillWidth>
+      ${Field("NAT", state.snap.local.nat || "—", state.snap.local.nat === "Open" ? c("green") : c("amber"))}
       ${Field(t("UDP/QUIC"), quic.ok ? "✓ / ✓" : "✕ / ✕", quic.ok ? c("green") : c("amber"))}
-      ${Field(t("协议"), protocol || "—", protocol ? c("teal") : c("dim"))}
     </Row>
-    <Row gap=${6} alignItems="center" fillWidth padding=${[4, 0, 0, 0]}>
-      ${TX("IP", { fontSize: 9, textColor: c("dim"), singleLine: true })}
-      ${ip ? Copyable(ip, () => copy(exit.ip)) : TX("—", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
-      <Spacer />
-      ${ip ? TX(masked() ? t("显示") : t("隐藏"), {
-        fontSize: 9, textColor: c("dim"), singleLine: true, cursor: "pointer", shrink: 0,
-        padding: [1, 4], margin: [-1, -4], radius: 4,
-        hover: { background: c("subtle"), textColor: c("text") }, onClick: toggleMask,
-      }) : null}
+    <Row gap=${8} fillWidth>
+      ${Field(t("协议"), protocol || "—", protocol ? c("teal") : c("dim"))}
+      <Spacer grow=${1} />
     </Row>`);
 }
 

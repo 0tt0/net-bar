@@ -13,7 +13,7 @@ export function setLang(locale) {
 
 const ZH = {
   "标题": "网络诊断雷达",
-  "副标题": "Scripting · 全面网络状态检测",
+  "副标题": "全面网络状态检测",
   "网络雷达": "网络雷达",
   "当前策略": "当前策略",
   "默认规则": "默认规则",
@@ -28,7 +28,9 @@ const ZH = {
   "以太网": "以太网",
   "VPN": "VPN",
   "未识别": "未识别",
+  "公网IP": "公网 IP",
   "内网IP": "内网 IP",
+  "出口IP": "出口 IP",
   "直连延迟": "直连延迟",
   "直连": "直连",
   "延迟": "延迟",
@@ -69,7 +71,7 @@ const ZH = {
 
 const EN = {
   "标题": "Network Radar",
-  "副标题": "Scripting · Full network status check",
+  "副标题": "Full network status check",
   "网络雷达": "Net Radar",
   "当前策略": "Policy",
   "默认规则": "Default rules",
@@ -84,7 +86,9 @@ const EN = {
   "以太网": "Ethernet",
   "VPN": "VPN",
   "未识别": "Unknown",
+  "公网IP": "Public IP",
   "内网IP": "LAN IP",
+  "出口IP": "Exit IP",
   "直连延迟": "Direct latency",
   "直连": "Direct",
   "延迟": "Latency",

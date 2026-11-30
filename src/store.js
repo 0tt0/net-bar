@@ -115,7 +115,7 @@ async function load(env) {
       ts: Date.now(), src: "self", exit,
       local: {
         net: network.net, ip: network.ip, v6: network.v6, vpn: network.vpn,
-        area: local.area, carrier: local.carrier,
+        area: local.area, carrier: local.carrier, pubIp: local.ip,
         nat: nat(network.ip, exit.ip),
       },
       lat: { proxy: globalLat, local: localLat },

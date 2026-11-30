@@ -12,7 +12,7 @@ Open the link, then open the downloaded file — Metrix.Bar imports `.bar` files
 
 ## Three surfaces
 
-**Panel** — policy in the header; local network (carrier, region, LAN IP, direct latency, IPv4/IPv6) on the left, proxy (exit node, ISP, purity ring, latency, NAT, UDP/QUIC, protocol) on the right; streaming and AI service grids below; ISP / IP type / purity / risk in the footer.
+**Panel** — policy in the header; local network (public IP, LAN IP, direct latency, IPv4/IPv6, DNS) on the left, proxy (exit IP, latency, NAT, UDP/QUIC, protocol) on the right; the two cards line up field by field, with both IPs on the same row; streaming and AI service grids below; ISP / IP type / purity / risk in the footer.
 
 ![Panel](screens/panel-en-light.webp)
 
