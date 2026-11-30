@@ -98,50 +98,26 @@ var W = 528;
 var PAD = 18;
 var REFRESH_MS = 15 * 6e4;
 var TITLE = "\u7F51\u7EDC\u8BCA\u65AD\u96F7\u8FBE";
-var PALETTE = {
-  bg: ["#F1F2F6", "#2B2B2F"],
-  window: ["#FAFAFC", "#2F2F36"],
-  card: ["#FFFFFF", "#35353A"],
-  soft: ["#EEF0F5", "#3E3E45"],
-  line: ["#3C3C4329", "#FFFFFF12"],
-  text: ["#1C1C1E", "#F5F5F7"],
-  sub: ["#5D5D66", "#A6A6AE"],
-  dim: ["#82828A", "#7B7B84"],
-  green: ["#16803C", "#32D74B"],
-  amber: ["#A15C00", "#FF9F0A"],
-  red: ["#D72638", "#FF453A"],
-  blue: ["#0066CC", "#0A84FF"],
-  purple: ["#7C3AED", "#BF5AF2"],
-  teal: ["#007E8A", "#40CBE0"],
-  iconSurface: ["#3C3C4314", "#FFFFFF0F"],
-  subtleSurface: ["#3C3C4312", "#FFFFFF14"],
-  blueTint: ["#0066CC1A", "#0A84FF29"],
-  greenTint: ["#16803C1A", "#32D74B29"],
-  redTint: ["#D7263A1A", "#FF453A29"],
-  ringTrack: ["#3C3C4329", "#FFFFFF24"],
-  footer: ["#3C3C430A", "#00000029"]
-};
-function palette(isDark) {
-  const out = {};
-  for (const key of Object.keys(PALETTE)) out[key] = PALETTE[key][isDark ? 1 : 0];
-  return out;
-}
-var GLOBAL_LATENCY_URLS = [
+var SCORE_GOOD = 75;
+var SCORE_WARN = 45;
+var LAT_GOOD = 220;
+var LAT_WARN = 500;
+var GLOBAL_LATENCY = [
   "https://cp.cloudflare.com/generate_204",
   "https://www.gstatic.com/generate_204",
   "https://www.google.com/generate_204"
 ];
-var MAINLAND_LATENCY_URLS = [
+var LOCAL_LATENCY = [
   "http://connect.rom.miui.com/generate_204",
   "http://wifi.vivo.com.cn/generate_204",
   "https://www.baidu.com/favicon.ico",
   "https://www.qq.com/favicon.ico"
 ];
-var QUIC_TRACE_URLS = [
+var QUIC_TRACE = [
   "https://cloudflare-quic.com/cdn-cgi/trace",
   "https://www.cloudflare.com/cdn-cgi/trace"
 ];
-var MEDIA_SERVICES = [
+var MEDIA = [
   { id: "netflix", name: "Netflix", url: "https://www.netflix.com/title/81215567" },
   { id: "disney", name: "Disney+", url: "https://www.disneyplus.com/" },
   { id: "spotify", name: "Spotify", url: "https://open.spotify.com/" },
@@ -149,7 +125,7 @@ var MEDIA_SERVICES = [
   { id: "youtube", name: "YouTube", url: "https://www.youtube.com/" },
   { id: "prime", name: "Prime", url: "https://www.primevideo.com/" }
 ];
-var AI_SERVICES = [
+var AI = [
   { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
   { id: "claude", name: "Claude", url: "https://claude.ai/" },
   { id: "gemini", name: "Gemini", url: "https://gemini.google.com/" },
@@ -157,232 +133,18 @@ var AI_SERVICES = [
   { id: "grok", name: "Grok", url: "https://grok.com/" },
   { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/" }
 ];
-var SCORE_GOOD = 75;
-var SCORE_WARN = 45;
-var LAT_GOOD = 220;
-var LAT_WARN = 500;
 
-// src/api.js
+// src/net.js
+import { ofetch } from "https://esm.sh/ofetch";
 import pLimit from "https://esm.sh/p-limit";
+import { withQuery } from "https://esm.sh/ufo";
 
-// src/i18n.js
-var lang = String(navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
-var LANG = () => lang;
-var setLang = (locale) => {
-  const l = String(locale || "").toLowerCase();
-  if (l.startsWith("zh")) lang = "zh";
-  else if (/^[a-z]{2}(-|$)/.test(l)) lang = "en";
-};
-var t = (key, ...args) => {
-  const table = I18N[lang] || I18N.zh;
-  const v = table[key] ?? I18N.zh[key] ?? key;
-  return typeof v === "function" ? v(...args) : v;
-};
-var I18N = {
-  zh: {
-    "\u6807\u9898": "\u7F51\u7EDC\u8BCA\u65AD\u96F7\u8FBE",
-    "\u526F\u6807\u9898": "Metrix.Bar \xB7 \u5168\u9762\u7F51\u7EDC\u72B6\u6001\u68C0\u6D4B",
-    "\u6258\u76D8\u526F\u6807\u9898": "Scripting \xB7 \u5168\u9762\u7F51\u7EDC\u72B6\u6001\u68C0\u6D4B",
-    "\u5237\u65B0\u6309\u94AE": "\u7ACB\u5373\u8BCA\u65AD",
-    "IP": "IP",
-    "\u70B9\u51FB\u590D\u5236": "\u70B9\u51FB\u590D\u5236",
-    "\u9690\u85CF": "\u9690\u85CF",
-    "\u663E\u793A": "\u663E\u793A",
-    "\u5DF2\u590D\u5236": "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
-    "\u590D\u5236\u5931\u8D25": "\u590D\u5236\u5931\u8D25\uFF1A",
-    "\u5F53\u524D\u7B56\u7565": "\u5F53\u524D\u7B56\u7565",
-    "\u9ED8\u8BA4\u89C4\u5219": "\u9ED8\u8BA4\u89C4\u5219",
-    "\u672C\u5730\u7F51\u7EDC": "\u672C\u5730\u7F51\u7EDC",
-    "\u5F53\u524D\u4EE3\u7406": "\u5F53\u524D\u4EE3\u7406",
-    "\u5DF2\u8FDE\u63A5": "\u5DF2\u8FDE\u63A5",
-    "\u79BB\u7EBF": "\u79BB\u7EBF",
-    "\u8FDE\u63A5\u6B63\u5E38": "\u8FDE\u63A5\u6B63\u5E38",
-    "\u65E0\u51FA\u53E3": "\u65E0\u51FA\u53E3",
-    "\u672A\u77E5\u7F51\u7EDC": "\u672A\u77E5\u7F51\u7EDC",
-    "WiFi": "Wi\u2011Fi",
-    "\u4EE5\u592A\u7F51": "\u4EE5\u592A\u7F51",
-    "\u8702\u7A9D\u7F51\u7EDC": "\u8702\u7A9D\u7F51\u7EDC",
-    "VPN": "VPN",
-    "\u5176\u4ED6\u7F51\u7EDC": "\u5176\u4ED6\u7F51\u7EDC",
-    "\u672A\u8BC6\u522B": "\u672A\u8BC6\u522B",
-    "\u76F4\u8FDE\u51FA\u53E3": "\u76F4\u8FDE\u51FA\u53E3",
-    "\u7F51\u5173": "\u7F51\u5173",
-    "\u5185\u7F51IP": "\u5185\u7F51 IP",
-    "\u76F4\u8FDE\u5EF6\u8FDF": "\u76F4\u8FDE\u5EF6\u8FDF",
-    "\u76F4\u8FDE": "\u76F4\u8FDE",
-    "\u5EF6\u8FDF": "\u5EF6\u8FDF",
-    "IPv4/IPv6": "IPv4 / IPv6",
-    "DNS": "DNS",
-    "\u7CFB\u7EDF": "\u7CFB\u7EDF",
-    "UDP/QUIC": "UDP / QUIC",
-    "\u534F\u8BAE": "\u534F\u8BAE",
-    "\u8D85\u65F6": "\u8D85\u65F6",
-    "\u6D41\u5A92\u4F53\u89E3\u9501": "\u6D41\u5A92\u4F53\u89E3\u9501",
-    "AI\u89E3\u9501\u68C0\u6D4B": "AI \u89E3\u9501\u68C0\u6D4B",
-    "\u53EF\u7528": "\u53EF\u7528",
-    "\u5931\u8D25": "\u5931\u8D25",
-    "\u7EAF\u51C0": "\u7EAF\u51C0",
-    "ISP/\u5382\u5546": "ISP / \u5382\u5546",
-    "\u5C5E\u6027\u7C7B\u578B": "\u5C5E\u6027\u7C7B\u578B",
-    "\u7EAF\u51C0\u8BC4\u5206": "\u7EAF\u51C0\u8BC4\u5206",
-    "\u98CE\u9669\u7B49\u7EA7": "\u98CE\u9669\u7B49\u7EA7",
-    "\u8BC4\u5206\u503C": (n) => n + " \u5206",
-    "\u4F4E\u98CE\u9669": "\u4F4E\u98CE\u9669",
-    "\u4E2D\u98CE\u9669": "\u4E2D\u98CE\u9669",
-    "\u9AD8\u98CE\u9669": "\u9AD8\u98CE\u9669",
-    "\u4F4F\u5B85IP": "\u4F4F\u5B85 IP",
-    "\u5546\u4E1A\u673A\u623F": "\u5546\u4E1A\u673A\u623F",
-    "\u79FB\u52A8\u7F51\u7EDC": "\u79FB\u52A8\u7F51\u7EDC",
-    "\u672A\u77E5": "\u672A\u77E5",
-    "NAT": "NAT",
-    "CGNAT": "CGNAT",
-    "Open": "Open",
-    "\u4E2D\u56FD\u79FB\u52A8": "\u4E2D\u56FD\u79FB\u52A8",
-    "\u4E2D\u56FD\u8054\u901A": "\u4E2D\u56FD\u8054\u901A",
-    "\u4E2D\u56FD\u7535\u4FE1": "\u4E2D\u56FD\u7535\u4FE1",
-    "\u4E2D\u56FD\u5E7F\u7535": "\u4E2D\u56FD\u5E7F\u7535",
-    "\u6559\u80B2\u7F51": "\u6559\u80B2\u7F51",
-    "\u963F\u91CC\u4E91": "\u963F\u91CC\u4E91",
-    "\u817E\u8BAF\u4E91": "\u817E\u8BAF\u4E91",
-    "\u4E2D\u56FD\u5927\u9646": "\u4E2D\u56FD\u5927\u9646",
-    "\u52A0\u8F7D\u4E2D": "\u6B63\u5728\u8BCA\u65AD\u7F51\u7EDC\u2026",
-    "\u52A0\u8F7D\u63D0\u793A": "\u9996\u6B21\u8BCA\u65AD\u7EA6\u9700 3\u20136 \u79D2",
-    "\u52A0\u8F7D\u5931\u8D25": "\u8BCA\u65AD\u5931\u8D25",
-    "\u91CD\u8BD5": "\u91CD\u8BD5",
-    "\u4E0A\u6B21\u5931\u8D25": "\u4E0A\u6B21\u8BCA\u65AD\u5931\u8D25\uFF0C\u5C55\u793A\u7684\u662F\u65E7\u6570\u636E",
-    "\u622A\u56FE\u6210\u529F": "\u622A\u56FE\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
-    "\u622A\u56FE\u5931\u8D25": (e) => "\u622A\u56FE\u5931\u8D25\uFF1A" + e,
-    "\u622A\u56FE\u4E0D\u652F\u6301": "\u5F53\u524D\u5BBF\u4E3B\u4E0D\u652F\u6301\u9762\u677F\u622A\u56FE",
-    "\u5A92\u4F53": "\u6D41\u5A92\u4F53",
-    "AI": "AI",
-    "QUIC": "QUIC",
-    "\u5DF2\u901A": "\u2713 \u5DF2\u901A",
-    "\u88AB\u62E6": "\u2715 \u88AB\u62E6",
-    "\u7F51\u7EDC\u96F7\u8FBE": "\u7F51\u7EDC\u96F7\u8FBE"
-  },
-  en: {
-    "\u6807\u9898": "Network Radar",
-    "\u526F\u6807\u9898": "Metrix.Bar \xB7 Full network status check",
-    "\u6258\u76D8\u526F\u6807\u9898": "Scripting \xB7 Full network status check",
-    "\u5237\u65B0\u6309\u94AE": "Run diagnosis",
-    "IP": "IP",
-    "\u70B9\u51FB\u590D\u5236": "Click to copy",
-    "\u9690\u85CF": "Hide",
-    "\u663E\u793A": "Show",
-    "\u5DF2\u590D\u5236": "Copied to clipboard",
-    "\u590D\u5236\u5931\u8D25": "Copy failed: ",
-    "\u5F53\u524D\u7B56\u7565": "Policy",
-    "\u9ED8\u8BA4\u89C4\u5219": "Default rules",
-    "\u672C\u5730\u7F51\u7EDC": "Local Network",
-    "\u5F53\u524D\u4EE3\u7406": "Proxy",
-    "\u5DF2\u8FDE\u63A5": "Connected",
-    "\u79BB\u7EBF": "Offline",
-    "\u8FDE\u63A5\u6B63\u5E38": "Connected",
-    "\u65E0\u51FA\u53E3": "No exit",
-    "\u672A\u77E5\u7F51\u7EDC": "Unknown network",
-    "WiFi": "Wi\u2011Fi",
-    "\u4EE5\u592A\u7F51": "Ethernet",
-    "\u8702\u7A9D\u7F51\u7EDC": "Cellular",
-    "VPN": "VPN",
-    "\u5176\u4ED6\u7F51\u7EDC": "Other",
-    "\u672A\u8BC6\u522B": "Unknown",
-    "\u76F4\u8FDE\u51FA\u53E3": "Direct",
-    "\u7F51\u5173": "Gateway",
-    "\u5185\u7F51IP": "LAN IP",
-    "\u76F4\u8FDE\u5EF6\u8FDF": "Direct latency",
-    "\u76F4\u8FDE": "Direct",
-    "\u5EF6\u8FDF": "Latency",
-    "IPv4/IPv6": "IPv4 / IPv6",
-    "DNS": "DNS",
-    "\u7CFB\u7EDF": "System",
-    "UDP/QUIC": "UDP / QUIC",
-    "\u534F\u8BAE": "Protocol",
-    "\u8D85\u65F6": "Timeout",
-    "\u6D41\u5A92\u4F53\u89E3\u9501": "Streaming",
-    "AI\u89E3\u9501\u68C0\u6D4B": "AI Services",
-    "\u53EF\u7528": "OK",
-    "\u5931\u8D25": "Fail",
-    "\u7EAF\u51C0": "Score",
-    "ISP/\u5382\u5546": "ISP / Org",
-    "\u5C5E\u6027\u7C7B\u578B": "IP type",
-    "\u7EAF\u51C0\u8BC4\u5206": "Purity",
-    "\u98CE\u9669\u7B49\u7EA7": "Risk",
-    "\u8BC4\u5206\u503C": (n) => String(n),
-    "\u4F4E\u98CE\u9669": "Low",
-    "\u4E2D\u98CE\u9669": "Medium",
-    "\u9AD8\u98CE\u9669": "High",
-    "\u4F4F\u5B85IP": "Residential",
-    "\u5546\u4E1A\u673A\u623F": "Datacenter",
-    "\u79FB\u52A8\u7F51\u7EDC": "Mobile",
-    "\u672A\u77E5": "Unknown",
-    "NAT": "NAT",
-    "CGNAT": "CGNAT",
-    "Open": "Open",
-    "\u4E2D\u56FD\u79FB\u52A8": "China Mobile",
-    "\u4E2D\u56FD\u8054\u901A": "China Unicom",
-    "\u4E2D\u56FD\u7535\u4FE1": "China Telecom",
-    "\u4E2D\u56FD\u5E7F\u7535": "China Broadnet",
-    "\u6559\u80B2\u7F51": "CERNET",
-    "\u963F\u91CC\u4E91": "Alibaba Cloud",
-    "\u817E\u8BAF\u4E91": "Tencent Cloud",
-    "\u4E2D\u56FD\u5927\u9646": "Mainland China",
-    "\u52A0\u8F7D\u4E2D": "Diagnosing network\u2026",
-    "\u52A0\u8F7D\u63D0\u793A": "First run takes 3\u20136 seconds",
-    "\u52A0\u8F7D\u5931\u8D25": "Diagnosis failed",
-    "\u91CD\u8BD5": "Retry",
-    "\u4E0A\u6B21\u5931\u8D25": "Last run failed; showing previous data",
-    "\u622A\u56FE\u6210\u529F": "Screenshot copied to clipboard",
-    "\u622A\u56FE\u5931\u8D25": (e) => "Screenshot failed: " + e,
-    "\u622A\u56FE\u4E0D\u652F\u6301": "Panel screenshots are not supported here",
-    "\u5A92\u4F53": "Media",
-    "AI": "AI",
-    "QUIC": "QUIC",
-    "\u5DF2\u901A": "\u2713 Open",
-    "\u88AB\u62E6": "\u2715 Blocked",
-    "\u7F51\u7EDC\u96F7\u8FBE": "Net Radar"
-  }
-};
-
-// src/api.js
-var zh = t;
-var limit = pLimit(4);
-function httpText(url, timeoutMs = 9e3) {
-  return limit(async () => {
-    const started = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, {
-        method: "GET",
-        redirect: "manual",
-        signal: controller.signal,
-        // 宿主自带 User-Agent: Metrix.Bar/<version>；自定义 UA/Cache-Control 头会让 fetch 直接抛错
-        headers: { Accept: "application/json,text/plain,text/html,*/*" }
-      });
-      const text = await res.text();
-      return { ok: res.status >= 200 && res.status < 500, status: res.status, text, ms: Math.max(1, Date.now() - started) };
-    } catch (_) {
-      return { ok: false, status: 0, text: "", ms: Math.max(1, Date.now() - started) };
-    } finally {
-      clearTimeout(timer);
-    }
-  });
-}
-async function httpJson(url, timeoutMs = 9e3) {
-  const r = await httpText(url, timeoutMs);
-  if (!r.text) return { ok: false, status: r.status, data: null, ms: r.ms };
-  try {
-    return { ok: r.status > 0 && r.status < 500, status: r.status, data: JSON.parse(r.text), ms: r.ms };
-  } catch (_) {
-    return { ok: false, status: r.status, data: null, ms: r.ms };
-  }
-}
-var clean = (v) => v === null || v === void 0 ? "" : String(v).trim();
-var COUNTRY_NAMES = {
+// src/format.js
+var clean = (value) => value === null || value === void 0 ? "" : String(value).trim();
+var COUNTRIES = {
   \u4E2D\u56FD: "CN",
   \u4E2D\u56FD\u5927\u9646: "CN",
   \u53F0\u6E7E: "TW",
-  \u53F0\u6E7E\u7701: "TW",
   \u9999\u6E2F: "HK",
   \u6FB3\u95E8: "MO",
   \u65E5\u672C: "JP",
@@ -407,276 +169,227 @@ var COUNTRY_NAMES = {
   \u5DF4\u897F: "BR",
   \u963F\u6839\u5EF7: "AR",
   \u5357\u975E: "ZA",
-  \u5C3C\u65E5\u5229\u4E9A: "NG",
-  \u5DF4\u57FA\u65AF\u5766: "PK",
   \u4E4C\u514B\u5170: "UA"
 };
-function countryCode(value) {
+function country(value) {
   const text = clean(value).toUpperCase();
   if (/^[A-Z]{2}$/.test(text)) return text;
   const name = clean(value);
-  if (!name) return "";
-  for (const key of Object.keys(COUNTRY_NAMES)) if (name.includes(key)) return COUNTRY_NAMES[key];
+  for (const [key, code] of Object.entries(COUNTRIES)) if (name.includes(key)) return code;
   return "";
 }
-var flagIcon = (cc) => {
-  const code = countryCode(cc);
+var flag = (value) => {
+  const code = country(value);
   return code ? `flagpack:${code.toLowerCase()}` : "";
 };
-function maskIP(ip) {
-  const v = clean(ip);
-  if (!v) return v;
-  const p = v.split(".");
-  if (p.length === 4) return `${p[0]}.${p[1]}.*.*`;
-  const g = v.split(":");
-  if (g.length > 2) return `${g.slice(0, 2).join(":")}:***`;
-  return v;
-}
-function shortCarrier(value) {
+var carrier = (value) => {
   const text = clean(value);
-  if (!text) return "";
-  if (/移动|cmcc|china mobile/i.test(text)) return zh("\u4E2D\u56FD\u79FB\u52A8");
-  if (/联通|unicom/i.test(text)) return zh("\u4E2D\u56FD\u8054\u901A");
-  if (/电信|telecom|chinanet/i.test(text)) return zh("\u4E2D\u56FD\u7535\u4FE1");
-  if (/广电|broadnet/i.test(text)) return zh("\u4E2D\u56FD\u5E7F\u7535");
-  if (/教育|edu\.cn/i.test(text)) return zh("\u6559\u80B2\u7F51");
-  if (/阿里|alibaba|aliyun/i.test(text)) return zh("\u963F\u91CC\u4E91");
-  if (/腾讯|tencent/i.test(text)) return zh("\u817E\u8BAF\u4E91");
+  if (/移动|cmcc|china mobile/i.test(text)) return "\u4E2D\u56FD\u79FB\u52A8";
+  if (/联通|unicom/i.test(text)) return "\u4E2D\u56FD\u8054\u901A";
+  if (/电信|telecom|chinanet/i.test(text)) return "\u4E2D\u56FD\u7535\u4FE1";
+  if (/广电|broadnet/i.test(text)) return "\u4E2D\u56FD\u5E7F\u7535";
+  if (/教育|edu\.cn/i.test(text)) return "\u6559\u80B2\u7F51";
+  if (/阿里|alibaba|aliyun/i.test(text)) return "\u963F\u91CC\u4E91";
+  if (/腾讯|tencent/i.test(text)) return "\u817E\u8BAF\u4E91";
   return text.length > 14 ? text.slice(0, 14) : text;
-}
-function shortIsp(value) {
-  const text = clean(value);
-  if (!text) return "\u672A\u77E5";
-  if (/china mobile|cmcc/i.test(text)) return zh("\u4E2D\u56FD\u79FB\u52A8");
-  if (/china unicom|unicom/i.test(text)) return zh("\u4E2D\u56FD\u8054\u901A");
-  if (/china telecom|chinanet/i.test(text)) return zh("\u4E2D\u56FD\u7535\u4FE1");
-  if (/oracle/i.test(text)) return "Oracle";
-  if (/chunghwa|hinet/i.test(text)) return "\u4E2D\u534E\u7535\u4FE1";
-  if (/taiwan mobile|taiwanmobile/i.test(text)) return "\u53F0\u6E7E\u5927\u54E5\u5927";
-  if (/kddi|ntt/i.test(text)) return "KDDI";
-  if (/softbank/i.test(text)) return "SoftBank";
-  if (/amazon|aws/i.test(text)) return "AWS";
-  if (/google/i.test(text)) return "Google";
-  if (/cloudflare/i.test(text)) return "Cloudflare";
-  if (/digitalocean/i.test(text)) return "DigitalOcean";
-  if (/microsoft|azure/i.test(text)) return "Azure";
-  if (/tencent/i.test(text)) return zh("\u817E\u8BAF\u4E91");
-  if (/alibaba|aliyun/i.test(text)) return zh("\u963F\u91CC\u4E91");
-  const first = text.split(/[,，]/)[0].split(/\s{2,}/)[0];
+};
+function isp(value) {
+  const text = carrier(value);
+  if (!text || text === "\u672A\u77E5") return "\u672A\u77E5";
+  const known = { oracle: "Oracle", hinet: "\u4E2D\u534E\u7535\u4FE1", kddi: "KDDI", softbank: "SoftBank", aws: "AWS", google: "Google", cloudflare: "Cloudflare", azure: "Azure" };
+  const hit = Object.keys(known).find((k) => text.toLowerCase().includes(k));
+  if (hit) return known[hit];
+  const first = text.split(/[,，]/)[0].trim();
   return first.length > 18 ? `${first.slice(0, 17)}\u2026` : first;
 }
-function shortArea(area) {
-  const parts = String(area || "").replace(/中国大陆|中国/g, " ").split(/\s+/).filter(Boolean);
-  if (!parts.length) return "\u4E2D\u56FD\u5927\u9646";
-  const uniq = [];
-  for (const p of parts) if (!uniq.includes(p)) uniq.push(p);
-  return uniq.slice(-2).join(" ");
+function area(parts) {
+  const text = (Array.isArray(parts) ? parts.filter(Boolean).join(" ") : clean(parts)).replace(/中国大陆|中国/g, " ");
+  const uniq = [...new Set(text.split(/\s+/).filter(Boolean))];
+  return uniq.slice(-2).join(" ") || "\u4E2D\u56FD\u5927\u9646";
 }
 function prettyName(value) {
   const raw = clean(value);
   if (!raw) return "";
-  const stripped = raw.replace(/[\u{1F000}-\u{1FAFF}]/gu, "").replace(/[\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[\u{E0020}-\u{E007F}]/gu, "").replace(/\s+/g, " ").trim();
-  return stripped || raw;
+  return raw.replace(/[\u{1F000}-\u{1FAFF}]/gu, "").replace(/[\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[\u{E0020}-\u{E007F}]/gu, "").replace(/\s+/g, " ").trim() || raw;
 }
-function parseIPv4(ip) {
-  const p = clean(ip).split(".");
-  if (p.length !== 4) return null;
-  const v = p.map(Number);
-  if (v.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return null;
-  return v;
+function mask(ip) {
+  const value = clean(ip);
+  if (!value) return "";
+  const v4 = value.split(".");
+  if (v4.length === 4) return `${v4[0]}.${v4[1]}.*.*`;
+  const v6 = value.split(":");
+  return v6.length > 2 ? `${v6.slice(0, 2).join(":")}:***` : value;
 }
-var isPrivateIPv4 = (ip) => {
-  const p = parseIPv4(ip);
+var parse = (value) => {
+  const parts = clean(value).split(".");
+  if (parts.length !== 4) return null;
+  const nums = parts.map(Number);
+  return nums.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? nums : null;
+};
+var isPrivate = (value) => {
+  const p = parse(value);
   return !!p && (p[0] === 10 || p[0] === 172 && p[1] >= 16 && p[1] <= 31 || p[0] === 192 && p[1] === 168);
 };
-var isCGNATIPv4 = (ip) => {
-  const p = parseIPv4(ip);
+var isCGNAT = (value) => {
+  const p = parse(value);
   return !!p && p[0] === 100 && p[1] >= 64 && p[1] <= 127;
 };
-var isPublicIPv4 = (ip) => {
-  const p = parseIPv4(ip);
-  return !!p && !isPrivateIPv4(ip) && !isCGNATIPv4(ip) && p[0] !== 0 && p[0] !== 127 && p[0] < 224 && !(p[0] === 169 && p[1] === 254);
+var isPublic = (value) => {
+  const p = parse(value);
+  return !!p && !isPrivate(value) && !isCGNAT(value) && p[0] !== 0 && p[0] !== 127 && p[0] < 224 && !(p[0] === 169 && p[1] === 254);
 };
-function detectNAT(localIP, exitIP) {
-  if (!localIP || !exitIP) return "\u672A\u77E5";
-  if (isCGNATIPv4(localIP)) return "CGNAT";
-  if (isPrivateIPv4(localIP) && isPublicIPv4(exitIP)) return "Open";
-  if (isPublicIPv4(localIP)) return "Open";
-  if (isPrivateIPv4(localIP)) return "NAT";
-  return "\u672A\u77E5";
+function nat(localIP, exitIP2) {
+  if (!localIP || !exitIP2) return "\u672A\u77E5";
+  if (isCGNAT(localIP)) return "CGNAT";
+  if (isPublic(localIP)) return "Open";
+  if (isPrivate(localIP) && isPublic(exitIP2)) return "Open";
+  return isPrivate(localIP) ? "NAT" : "\u672A\u77E5";
 }
-var EMPTY_FLAGS = () => ({ proxy: false, vpn: false, tor: false, abuser: false, hosting: false, datacenter: false, mobile: false, residential: false });
-function classifyKind(f) {
-  if (f.mobile) return "\u79FB\u52A8\u7F51\u7EDC";
-  if (f.residential) return "\u4F4F\u5B85 IP";
-  if (f.datacenter || f.hosting) return "\u5546\u4E1A\u673A\u623F";
-  if (f.proxy || f.vpn) return "\u4F4F\u5B85 IP";
-  return "\u672A\u77E5\u7F51\u7EDC";
-}
-function purityScore(f, kind) {
-  let score = kind === "\u4F4F\u5B85 IP" || kind === "\u79FB\u52A8\u7F51\u7EDC" ? 92 : kind === "\u5546\u4E1A\u673A\u623F" ? 78 : 72;
-  const pv = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
+
+// src/net.js
+var limit = pLimit(4);
+var call = (url, { json = false, timeout = 9e3 } = {}) => limit(async () => {
+  const started = performance.now();
+  try {
+    const res = await ofetch.raw(withQuery(url, { _: Date.now() }), {
+      timeout,
+      retry: 0,
+      redirect: "manual",
+      ignoreResponseError: true,
+      responseType: json ? "json" : "text"
+    });
+    const ok = res.status >= 200 && res.status < 500;
+    return { ok, status: res.status, ms: Math.round(performance.now() - started), data: ok ? res._data : null };
+  } catch {
+    return { ok: false, status: 0, ms: Math.round(performance.now() - started), data: null };
+  }
+});
+var getText = (url, timeout) => call(url, { timeout });
+var getJson = (url, timeout) => call(url, { json: true, timeout });
+var FLAGS = { proxy: false, vpn: false, tor: false, abuser: false, hosting: false, datacenter: false, mobile: false, residential: false };
+var kindOf = (f) => f.mobile ? "\u79FB\u52A8\u7F51\u7EDC" : f.residential ? "\u4F4F\u5B85IP" : f.datacenter || f.hosting ? "\u5546\u4E1A\u673A\u623F" : f.proxy || f.vpn ? "\u4F4F\u5B85IP" : "\u672A\u77E5";
+function purityOf(f, kind) {
+  let score = kind === "\u4F4F\u5B85IP" || kind === "\u79FB\u52A8\u7F51\u7EDC" ? 92 : kind === "\u5546\u4E1A\u673A\u623F" ? 78 : 72;
+  const proxyVpn = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
   if (f.tor) score -= 55;
   if (f.abuser) score -= 35;
-  if (pv >= 2) score -= 30;
-  else if (pv === 1) score -= 16;
+  score -= proxyVpn >= 2 ? 30 : proxyVpn === 1 ? 16 : 0;
   if (kind === "\u5546\u4E1A\u673A\u623F" || f.datacenter || f.hosting) score -= 8;
-  if ((kind === "\u4F4F\u5B85 IP" || kind === "\u79FB\u52A8\u7F51\u7EDC") && !f.proxy && !f.vpn && !f.tor && !f.abuser) score += 3;
+  if ((kind === "\u4F4F\u5B85IP" || kind === "\u79FB\u52A8\u7F51\u7EDC") && !proxyVpn && !f.tor && !f.abuser) score += 3;
   return Math.max(0, Math.min(100, Math.round(score)));
 }
-function riskLevel(f, score) {
-  const pv = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
-  if (f.tor || f.abuser || score < 45 || pv >= 2 && score < 60) return "\u9AD8\u98CE\u9669";
-  if (score < 75 || f.datacenter || f.hosting || pv > 0) return "\u4E2D\u98CE\u9669";
+var riskOf = (f, score) => {
+  const proxyVpn = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
+  if (f.tor || f.abuser || score < 45 || proxyVpn >= 2 && score < 60) return "\u9AD8\u98CE\u9669";
+  if (score < 75 || f.datacenter || f.hosting || proxyVpn > 0) return "\u4E2D\u98CE\u9669";
   return "\u4F4E\u98CE\u9669";
-}
-async function collectExit() {
-  const stamp = Date.now();
+};
+async function exitInfo() {
   const [a0, b0, c0, d0] = await Promise.all([
-    httpJson(`http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,countryCode,regionName,city,isp,org,as,asname,proxy,hosting,mobile&_=${stamp}`, 9e3),
-    httpJson(`https://ipwho.is/?lang=zh-CN&_=${stamp}`, 9e3),
-    httpJson(`https://api.ipapi.is/?_=${stamp}`, 9e3),
-    httpJson(`https://ipinfo.io/json?_=${stamp}`, 9e3)
+    getJson("http://ip-api.com/json/?lang=zh-CN&fields=status,query,country,countryCode,regionName,city,isp,org,as,proxy,hosting,mobile"),
+    getJson("https://ipwho.is/?lang=zh-CN"),
+    getJson("https://api.ipapi.is/"),
+    getJson("https://ipinfo.io/json")
   ]);
-  const a = a0.data || null, b = b0.data || null, c2 = c0.data || null, d = d0.data || null;
-  const f = EMPTY_FLAGS();
-  const ip = clean(a?.query) || clean(b?.ip) || clean(c2?.ip) || clean(d?.ip);
-  const cc = countryCode(a?.countryCode) || countryCode(b?.country_code) || countryCode(c2?.location?.country_code) || countryCode(d?.country);
-  const country = clean(a?.country) || clean(b?.country) || clean(c2?.location?.country) || clean(d?.country);
-  const region = clean(a?.regionName) || clean(b?.region) || clean(c2?.location?.state) || clean(d?.region);
-  const city = clean(a?.city) || clean(b?.city) || clean(c2?.location?.city) || clean(d?.city);
-  let isp = clean(a?.isp) || clean(b?.connection?.isp) || clean(b?.connection?.org) || clean(c2?.company?.name);
-  let org = clean(a?.org) || clean(b?.connection?.org) || clean(c2?.asn?.org);
-  let asn = clean(a?.as) || (b?.connection?.asn ? `AS${b.connection.asn}` : "") || (c2?.asn?.asn ? `AS${c2.asn.asn}` : "");
-  if (!asn && clean(d?.org)) {
-    const m = clean(d.org).match(/^(AS\d+)\s+(.*)$/);
-    if (m) {
-      asn = m[1];
-      org = org || m[2];
-    } else org = org || clean(d.org);
-  }
-  if (!isp) isp = org;
-  if (a) {
-    f.proxy = f.proxy || a.proxy === true;
-    f.hosting = f.hosting || a.hosting === true;
-    f.mobile = f.mobile || a.mobile === true;
-  }
-  if (c2) {
-    f.mobile = f.mobile || c2.is_mobile === true;
-    f.datacenter = f.datacenter || c2.is_datacenter === true;
-    f.proxy = f.proxy || c2.is_proxy === true;
-    f.vpn = f.vpn || c2.is_vpn === true;
-    f.tor = f.tor || c2.is_tor === true;
-    f.abuser = f.abuser || c2.is_abuser === true;
-  }
-  if (!ip) return { ip: "", cc: "", country: "", region: "", city: "", isp: "", asn: "", org: "", proxy: false, hosting: false, mobile: false, kind: "\u672A\u77E5\u7F51\u7EDC", purity: 0, risk: "\u672A\u77E5" };
+  const [a, b, c2, d] = [a0.data, b0.data, c0.data, d0.data].map((x) => x || {});
+  const address = clean(a.query) || clean(b.ip) || clean(c2.ip) || clean(d.ip);
+  const cc = country(a.countryCode) || country(b.country_code) || country(c2.location && c2.location.country_code) || country(d.country);
+  const f = { ...FLAGS };
+  f.proxy = a.proxy === true || c2.is_proxy === true;
+  f.hosting = a.hosting === true;
+  f.datacenter = c2.is_datacenter === true;
+  f.vpn = c2.is_vpn === true;
+  f.tor = c2.is_tor === true;
+  f.abuser = c2.is_abuser === true;
+  f.mobile = a.mobile === true || c2.is_mobile === true;
   f.residential = !f.datacenter && !f.hosting && !f.proxy && !f.vpn && !f.tor && !f.mobile;
-  const kind = classifyKind(f);
-  const purity = purityScore(f, kind);
-  return { ip, cc, country, region, city, isp, asn, org, proxy: f.proxy || f.vpn, hosting: f.hosting || f.datacenter, mobile: f.mobile, kind, purity, risk: riskLevel(f, purity) };
+  const kind = kindOf(f);
+  const purity = address ? purityOf(f, kind) : 0;
+  return {
+    ip: address,
+    cc,
+    city: clean(a.city) || clean(b.city) || clean((c2.location || {}).city) || clean(d.city),
+    isp: isp(a.isp || (b.connection || {}).isp || (b.connection || {}).org || (c2.company || {}).name || a.org || (b.connection || {}).org),
+    kind,
+    purity,
+    risk: address ? riskOf(f, purity) : "\u672A\u77E5"
+  };
 }
-async function collectLocalExit() {
-  const [ipip, plain] = await Promise.all([httpText("https://myip.ipip.net", 7e3), httpText("https://ip.3322.net", 7e3)]);
-  let ip = "", area = "", carrier = "";
-  const text = clean(ipip.text);
-  const ipMatched = text.match(/IP[：:\s]*(\d{1,3}(?:\.\d{1,3}){3})/i);
-  if (ipMatched) ip = ipMatched[1];
-  const fromMatched = text.match(/来自于[：:\s]*(.+)/);
-  if (fromMatched) {
-    const parts = fromMatched[1].trim().split(/\s+/).filter(Boolean);
-    if (parts.length) {
-      carrier = parts[parts.length - 1];
-      area = parts.slice(0, -1).join(" ");
+async function localInfo() {
+  const [ipip, plain] = await Promise.all([getText("https://myip.ipip.net", 7e3), getText("https://ip.3322.net", 7e3)]);
+  const text = clean(ipip.data);
+  let address = (text.match(/IP[：:\s]*(\d{1,3}(?:\.\d{1,3}){3})/i) || [])[1] || "";
+  let where = "";
+  let who = "";
+  const from = text.match(/来自于[：:\s]*(.+)/);
+  if (from) {
+    const parts = from[1].trim().split(/\s+/).filter(Boolean);
+    who = parts.pop() || "";
+    where = parts.join(" ");
+  }
+  if (!address) address = (clean(plain.data).match(/(\d{1,3}(?:\.\d{1,3}){3})/) || [])[1] || "";
+  if (address && (!where || !who)) {
+    const { data } = await getJson(`http://ip-api.com/json/${address}?lang=zh-CN&fields=status,country,regionName,city,isp,org`, 7e3);
+    const d = data || {};
+    if (d.status === "success") {
+      where = where || area([d.country, d.regionName, d.city]);
+      who = who || d.isp || d.org || "";
     }
   }
-  if (!ip) {
-    const m = clean(plain.text).match(/(\d{1,3}(?:\.\d{1,3}){3})/);
-    if (m) ip = m[1];
+  return { ip: address, area: where || "\u4E2D\u56FD\u5927\u9646", carrier: carrier(who) };
+}
+async function latency(urls) {
+  const results = await Promise.all(urls.map((u) => getText(u, 7e3)));
+  const passed = results.filter((r) => r.ok).map((r) => r.ms).sort((x, y) => x - y);
+  return passed[0] || 0;
+}
+async function quic() {
+  const results = await Promise.all(QUIC_TRACE.map((u) => getText(u, 7e3)));
+  for (const r of results) {
+    if (!r.ok) continue;
+    const hit = String(r.data).match(/^http=(.+)$/m);
+    if (hit && /h3|http\/3/i.test(hit[1])) return true;
   }
-  if (ip && (!area || !carrier)) {
-    const detail = await httpJson(`http://ip-api.com/json/${ip}?lang=zh-CN&fields=status,country,regionName,city,isp,org&_=${Date.now()}`, 7e3);
-    const data = detail.data || null;
-    if (data && data.status === "success") {
-      area = area || [clean(data.country), clean(data.regionName), clean(data.city)].filter(Boolean).join(" ");
-      carrier = carrier || clean(data.isp) || clean(data.org);
-    }
-  }
-  return { ip, area: area || "\u4E2D\u56FD\u5927\u9646", carrier: shortCarrier(carrier) };
+  return false;
 }
-var bust = (url) => url + (url.includes("?") ? "&" : "?") + `_=${Date.now()}`;
-async function measureLatency(urls) {
-  const rs = await Promise.all(urls.map((u) => httpText(bust(u), 7e3)));
-  const passed = rs.filter((r) => r.ok).sort((x, y) => x.ms - y.ms);
-  return passed.length ? passed[0].ms : 0;
-}
-async function detectQuic() {
-  const rs = await Promise.all(QUIC_TRACE_URLS.map((u) => httpText(bust(u), 7e3)));
-  let reachable = false;
-  for (const r of rs) {
-    if (!r.ok || !r.text) continue;
-    reachable = true;
-    const m = r.text.match(/^http=(.+)$/m);
-    const proto = m ? m[1].trim().toLowerCase() : "";
-    if (proto.includes("h3") || proto.includes("http/3")) return { ok: true, reachable: true };
-  }
-  return { ok: false, reachable };
-}
-async function testServices(defs, cc) {
-  return Promise.all(defs.map(async (s) => {
-    const r = await httpText(bust(s.url), 9e3);
-    return { id: s.id, name: s.name, ok: r.ok, cc, policy: "" };
-  }));
-}
-async function readLocalNetwork() {
-  const out = { net: "\u672A\u77E5\u7F51\u7EDC", ip: "", iface: "", v6: false, vpn: false };
+var services = (defs, cc) => Promise.all(defs.map(async (s) => ({ id: s.id, name: s.name, ok: (await getText(s.url, 9e3)).ok, cc })));
+async function localNetwork() {
+  const out = { net: "\u672A\u77E5\u7F51\u7EDC", ip: "", v6: false, vpn: false };
   let list = [];
   try {
-    if (!await $metrix.caniuse("metrics.net.interfaces")) return out;
     list = await $metrix.system("metrics.net.interfaces");
-  } catch (_) {
+  } catch {
     return out;
   }
   if (!Array.isArray(list)) return out;
-  const rank = (name) => /^en0$/.test(name) ? 0 : /^en\d+$/.test(name) ? 1 : /^pdp_ip/.test(name) ? 2 : 100;
+  const rank = (name) => /^en0$/.test(name) ? 0 : /^en\d+$/.test(name) ? 1 : /^pdp_ip/.test(name) ? 2 : 99;
   let best = null;
   for (const item of list) {
-    const name = clean(item?.name);
-    const flags = Array.isArray(item?.flags) ? item.flags.map((x) => String(x).toLowerCase()) : [];
-    const up = !flags.length || flags.includes("up");
+    const name = clean(item.name);
+    const up = !Array.isArray(item.flags) || !item.flags.length || item.flags.map((f) => String(f).toLowerCase()).includes("up");
     if (!up) continue;
-    for (const a of item?.addrs || []) {
-      const addr = clean(a?.addr ?? a).split("%")[0].split("/")[0];
+    if (/^utun/.test(name)) out.vpn = true;
+    for (const a of item.addrs || []) {
+      const addr = clean(a.addr || a).split("%")[0].split("/")[0];
       if (!addr || addr.startsWith("127.") || addr === "::1") continue;
       if (addr.includes(":")) {
         if (!addr.toLowerCase().startsWith("fe80")) out.v6 = true;
         continue;
       }
-      if (/^utun/.test(name)) out.vpn = true;
-      const r = rank(name);
-      if (r < 100 && (!best || r < best.rank)) best = { rank: r, name, ip: addr };
+      if (rank(name) < 99 && (!best || rank(name) < best.rank)) best = { rank: rank(name), name, ip: addr };
     }
   }
   if (best) {
     out.ip = best.ip;
-    out.iface = best.name;
     out.net = best.name === "en0" ? "WiFi" : "\u4EE5\u592A\u7F51";
   } else if (out.vpn) out.net = "VPN";
   return out;
 }
-async function hostOnline() {
-  try {
-    const s = await $metrix.system("network.status");
-    return typeof s?.online === "boolean" ? s.online : null;
-  } catch (_) {
-    return typeof navigator.onLine === "boolean" ? navigator.onLine : null;
-  }
-}
-var MODE_LABEL = { rule: "\u89C4\u5219\u5206\u6D41", proxy: "\u5168\u5C40\u4EE3\u7406", global: "\u5168\u5C40\u4EE3\u7406", direct: "\u5168\u90E8\u76F4\u8FDE" };
-var PROTOCOL_ALIASES = {
+var MODE = { rule: "\u89C4\u5219\u5206\u6D41", proxy: "\u5168\u5C40\u4EE3\u7406", global: "\u5168\u5C40\u4EE3\u7406", direct: "\u5168\u90E8\u76F4\u8FDE" };
+var PROTOCOLS = {
   vmess: "VMess",
   vless: "VLESS",
   trojan: "Trojan",
-  "trojan-go": "Trojan",
   hysteria2: "HY2",
   hysteria: "HY2",
   hy2: "HY2",
@@ -687,462 +400,445 @@ var PROTOCOL_ALIASES = {
   wireguard: "WireGuard",
   anytls: "AnyTLS",
   ssh: "SSH",
-  http: "HTTP",
-  https: "HTTPS",
-  socks5: "SOCKS5",
-  relay: "Relay",
-  direct: "\u76F4\u8FDE"
+  socks5: "SOCKS5"
 };
-var NAME_PROTOCOL = [
-  ["vless", "VLESS"],
-  ["vmess", "VMess"],
-  ["trojan", "Trojan"],
-  ["hysteria2", "HY2"],
-  ["hysteria", "HY2"],
-  ["hy2", "HY2"],
-  ["tuic", "TUIC"],
-  ["ss2022", "SS"],
-  ["shadowsocks", "SS"],
-  ["anytls", "AnyTLS"],
-  ["snell", "Snell"],
-  ["wireguard", "WireGuard"],
-  ["ssh", "SSH"],
-  ["reality", "Reality"]
-];
-var PREFERRED_GROUPS = ["\u8282\u70B9\u9009\u62E9", "\u4EE3\u7406", "\u673A\u573A", "\u8282\u70B9", "\u624B\u52A8", "\u9009\u62E9", "Proxy", "\u4E3B\u7EBF", "\u4E3B", "Default"];
-var asStr = (v) => typeof v === "string" ? v.trim() : "";
-function normalizeProtocol(v) {
-  const text = String(v ?? "").toLowerCase().trim();
+var GROUPS = ["\u8282\u70B9\u9009\u62E9", "\u4EE3\u7406", "\u673A\u573A", "\u8282\u70B9", "\u624B\u52A8", "\u9009\u62E9", "proxy", "\u4E3B\u7EBF", "default"];
+var protocolOf = (value) => {
+  const text = String(value || "").toLowerCase();
   if (!text) return "";
-  if (PROTOCOL_ALIASES[text]) return PROTOCOL_ALIASES[text];
-  for (const k of Object.keys(PROTOCOL_ALIASES)) if (text.includes(k)) return PROTOCOL_ALIASES[k];
+  for (const [key, label] of Object.entries(PROTOCOLS)) if (text.includes(key)) return label;
   return "";
-}
-function protocolFromName(name) {
-  const text = String(name || "").toLowerCase();
-  for (const [k, label] of NAME_PROTOCOL) if (text.includes(k)) return label;
-  return "";
-}
-var keyOf = (name) => String(name || "").replace(/[\s\u200b-\u200f\uFEFF]+/g, "").replace(/[。．.、,，:：]+$/g, "").toLowerCase();
-function parsePolicyGroups(data) {
-  const groups = /* @__PURE__ */ new Map(), members = /* @__PURE__ */ new Map(), order = [];
+};
+var same = (x, y) => String(x || "").replace(/[\s\u200b-\u200f\ufeff]/g, "").replace(/[。．.、,，:：]+$/, "").toLowerCase() === String(y || "").replace(/[\s\u200b-\u200f\ufeff]/g, "").replace(/[。．.、,，:：]+$/, "").toLowerCase();
+function groupsOf(data) {
+  const groups = /* @__PURE__ */ new Map();
+  const members = /* @__PURE__ */ new Map();
+  const order = [];
   if (!data || typeof data !== "object") return { groups, members, order };
-  const pairs = Array.isArray(data) ? data.map((item) => [asStr(item?.name ?? item?.group), item]) : Object.keys(data).map((k) => [k, data[k]]);
-  for (const [key, raw] of pairs) {
+  const entries = Array.isArray(data) ? data.map((x) => [clean(x && x.name), x]) : Object.entries(data);
+  for (const [key, raw] of entries) {
     if (!key) continue;
     order.push(key);
     const list = Array.isArray(raw) ? raw : [raw];
-    const self = list[0];
-    if (!self || typeof self !== "object") continue;
-    const name = asStr(self.name) || asStr(self.selected) || asStr(self.policy);
-    groups.set(key, { isGroup: !!name && name !== key, selected: name || key, type: asStr(self.typeDescription) || asStr(self.type) || asStr(self.protocol) });
+    const self = list[0] || {};
+    const selected = clean(self.name) || clean(self.selected) || clean(self.policy);
+    groups.set(key, { isGroup: !!selected && selected !== key, selected: selected || key, type: clean(self.typeDescription) });
     for (const item of list) {
-      const memberName = asStr(item?.name);
-      if (!memberName || memberName === key || members.has(memberName)) continue;
-      members.set(memberName, { type: asStr(item.typeDescription) || asStr(item.type) || "", group: key });
+      const name = clean(item && item.name);
+      if (name && name !== key && !members.has(name)) members.set(name, { type: clean(item.typeDescription), group: key });
     }
   }
   return { groups, members, order };
 }
-function lookupMember(members, node) {
-  const exact = members.get(node);
-  if (exact) return exact;
-  const wanted = keyOf(node);
-  for (const [name, m] of members) if (keyOf(name) === wanted) return m;
+var memberOf = (members, node) => members.get(node) || [...members.entries()].find(([name]) => same(name, node))?.[1] || null;
+function nodeFrom(groups, start) {
+  let current = start;
+  let group = "";
+  const seen = /* @__PURE__ */ new Set();
+  for (let hop = 0; hop < 6; hop += 1) {
+    const entry = groups.get(current);
+    if (!entry) return null;
+    if (!entry.isGroup) return { node: current, type: entry.type, group };
+    if (!group) group = current;
+    if (!entry.selected || seen.has(entry.selected)) return null;
+    seen.add(entry.selected);
+    current = entry.selected;
+  }
   return null;
 }
-function resolveNode(groups, start) {
-  let current = start, group = "";
-  const visited = /* @__PURE__ */ new Set();
-  for (let hop = 0; hop < 6; hop += 1) {
-    const e2 = groups.get(current);
-    if (!e2) return { node: "", type: "", group };
-    if (!e2.isGroup) return { node: current, type: e2.type, group };
-    if (!group) group = current;
-    const next = e2.selected;
-    if (!next || visited.has(next)) break;
-    visited.add(next);
-    current = next;
-  }
-  const e = groups.get(current);
-  return !e || e.isGroup ? { node: "", type: "", group } : { node: current, type: e.type, group };
-}
-async function readSurgeState(apiBase, key) {
-  if (!key || !apiBase) return { info: null, error: "" };
-  const q = `x-key=${encodeURIComponent(key)}`;
-  const [outbound, groupsRes, recentRes] = await Promise.all([
-    httpJson(`${apiBase}/v1/outbound?${q}`, 2500),
-    httpJson(`${apiBase}/v1/policy_groups?${q}`, 2500),
-    httpJson(`${apiBase}/v1/requests/recent?${q}`, 3e3)
+async function surgeInfo(base, key) {
+  if (!key || !base) return null;
+  const query = { "x-key": key };
+  const [outbound, groupRes, recentRes] = await Promise.all([
+    getJson(withQuery(`${base}/v1/outbound`, query), 2500),
+    getJson(withQuery(`${base}/v1/policy_groups`, query), 2500),
+    getJson(withQuery(`${base}/v1/requests/recent`, query), 3e3)
   ]);
-  if (outbound.status === 401 || groupsRes.status === 401) return { info: null, error: "x-key \u65E0\u6548" };
-  if (!outbound.ok && !groupsRes.ok) return { info: null, error: "\u8FDE\u4E0D\u4E0A Surge HTTP API" };
-  const modeRaw = asStr(outbound.data?.mode);
-  const mode = MODE_LABEL[modeRaw] || modeRaw || "\u89C4\u5219\u5206\u6D41";
-  if (modeRaw === "direct") return { info: { mode, policy: "", node: "\u76F4\u8FDE\u51FA\u53E3", protocol: "" }, error: "" };
-  const { groups, members, order } = parsePolicyGroups(groupsRes.data);
-  if (!groups.size && !members.size) return { info: null, error: "\u6CA1\u6709\u8BFB\u5230\u7B56\u7565\u7EC4" };
-  const recent = Array.isArray(recentRes.data) ? recentRes.data : recentRes.data?.requests;
-  const counter = /* @__PURE__ */ new Map();
+  if (!outbound.ok && !groupRes.ok) return null;
+  const mode = MODE[clean(outbound.data && outbound.data.mode)] || clean(outbound.data && outbound.data.mode) || "\u89C4\u5219\u5206\u6D41";
+  if (mode === "\u5168\u90E8\u76F4\u8FDE") return { mode, node: "\u76F4\u8FDE\u51FA\u53E3", protocol: "" };
+  const { groups, members, order } = groupsOf(groupRes.data);
+  if (!groups.size) return null;
+  const count = /* @__PURE__ */ new Map();
+  const recent = Array.isArray(recentRes.data) ? recentRes.data : (recentRes.data || {}).requests;
   for (const item of Array.isArray(recent) ? recent : []) {
-    const name = asStr(item?.policyName);
-    if (!name || /^(DIRECT|REJECT|REJECT-TINYGIF|OUTBOUND)/i.test(name)) continue;
-    counter.set(name, (counter.get(name) || 0) + 1);
+    const name = clean(item.policyName);
+    if (name && !/^(DIRECT|REJECT|OUTBOUND)/i.test(name)) count.set(name, (count.get(name) || 0) + 1);
   }
-  const busiest = Array.from(counter.entries()).sort((a, b) => b[1] - a[1])[0];
-  if (busiest) {
-    const member = lookupMember(members, busiest[0]);
-    return { info: { mode, policy: member?.group || "", node: busiest[0], protocol: normalizeProtocol(member?.type) || protocolFromName(busiest[0]) }, error: "" };
-  }
+  const busiest = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (busiest) return { mode, node: prettyName(busiest[0]), protocol: protocolOf((memberOf(members, busiest[0]) || {}).type) || protocolOf(busiest[0]) };
   const starts = [];
-  const refCount = /* @__PURE__ */ new Map();
-  for (const e of groups.values()) if (e.isGroup) refCount.set(e.selected, (refCount.get(e.selected) || 0) + 1);
-  Array.from(refCount.entries()).sort((a, b) => b[1] - a[1]).forEach(([n]) => {
-    if (!starts.includes(n)) starts.push(n);
+  const refs = /* @__PURE__ */ new Map();
+  for (const entry of groups.values()) if (entry.isGroup) refs.set(entry.selected, (refs.get(entry.selected) || 0) + 1);
+  [...refs.entries()].sort((a, b) => b[1] - a[1]).forEach(([name]) => {
+    if (!starts.includes(name)) starts.push(name);
   });
-  order.filter((n) => groups.get(n)?.isGroup).map((n, i) => ({ n, s: PREFERRED_GROUPS.findIndex((g) => n.toLowerCase().includes(g.toLowerCase())) })).map((x) => ({ ...x, s: x.s >= 0 ? 100 - x.s : 40 })).sort((a, b) => b.s - a.s).forEach((x) => {
-    if (!starts.includes(x.n)) starts.push(x.n);
+  order.filter((name) => (groups.get(name) || {}).isGroup).map((name, i) => ({ name, score: GROUPS.findIndex((g) => name.toLowerCase().includes(g)) })).sort((a, b) => (a.score < 0 ? 40 : 100 - a.score) - (b.score < 0 ? 40 : 100 - b.score)).forEach(({ name }) => {
+    if (!starts.includes(name)) starts.push(name);
   });
   for (const start of starts) {
-    const r = resolveNode(groups, start);
-    if (!r.node) continue;
-    const member = lookupMember(members, r.node);
-    return { info: { mode, policy: r.group || start, node: r.node, protocol: normalizeProtocol(r.type || member?.type) || protocolFromName(r.node) }, error: "" };
+    const found = nodeFrom(groups, start);
+    if (!found) continue;
+    return { mode, node: prettyName(found.node), protocol: protocolOf(found.type) || protocolOf(found.node) };
   }
-  return { info: null, error: "\u6CA1\u627E\u5230\u5F53\u524D\u8282\u70B9" };
+  return null;
 }
-async function fetchRemoteSnapshot(url) {
+async function remoteSnapshot(url) {
   if (!url) return null;
-  const r = await httpJson(url, 6e3);
-  const d = r.data;
-  if (!d || typeof d !== "object" || !d.exit || !d.local || typeof d.ts !== "number") return null;
+  const { ok, data } = await getJson(url, 6e3);
+  if (!ok || !data || !data.exit || typeof data.ts !== "number") return null;
   return {
-    v: 1,
-    ts: Number(d.ts),
-    src: d.src === "surge" ? "surge" : "self",
-    masked: d.masked === true,
-    exit: d.exit,
-    local: d.local,
-    lat: { proxy: Number(d?.lat?.proxy) || 0, local: Number(d?.lat?.local) || 0 },
-    quic: { ok: d?.quic?.ok === true, reachable: d?.quic?.reachable === true },
-    media: Array.isArray(d.media) ? d.media : [],
-    ai: Array.isArray(d.ai) ? d.ai : [],
-    surge: d.surge,
-    cost: Number(d.cost) || 0
+    ts: Number(data.ts),
+    src: data.src === "surge" ? "surge" : "self",
+    exit: data.exit,
+    local: data.local,
+    lat: { proxy: Number(data.lat && data.lat.proxy) || 0, local: Number(data.lat && data.lat.local) || 0 },
+    quic: { ok: Boolean(data.quic && data.quic.ok) },
+    media: Array.isArray(data.media) ? data.media : [],
+    ai: Array.isArray(data.ai) ? data.ai : [],
+    surge: data.surge || null
   };
 }
 
-// src/kit.js
-import htm from "https://esm.sh/htm";
+// src/icons.js
 import { icons } from "https://esm.sh/lucide";
 import pLimit2 from "https://esm.sh/p-limit";
-var h = (type, props, ...children) => {
-  const kids = children.flat(8).filter((c2) => c2 !== null && c2 !== void 0 && c2 !== false).map((c2) => typeof c2 === "string" || typeof c2 === "number" ? String(c2) : c2);
-  const node = { type, props: props || {} };
-  if (kids.length) node.children = kids;
-  return node;
-};
-var html = htm.bind(h);
-var el = h;
-var TX = (text, props) => ({ type: "Text", props: { text: String(text ?? ""), ...props } });
 var pascal = (name) => String(name).split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
 var lucide = (name) => {
   const node = icons[name] || icons[pascal(name)];
   if (!node) return "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")} />`).join("")}</svg>`;
+  const body = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")} />`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 };
-var ICONIFY_API = "https://api.iconify.design";
-var SVG_CACHE_KEY = "net.iconify.v1";
-var fetchLimit = pLimit2(4);
-function loadSvgCache() {
-  try {
-    const raw = globalThis.localStorage && globalThis.localStorage.getItem(SVG_CACHE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-function saveSvgCache() {
-  try {
-    globalThis.localStorage && globalThis.localStorage.setItem(SVG_CACHE_KEY, JSON.stringify(state.iconify));
-  } catch {
-  }
-}
-async function preloadIcons(names) {
-  const missing = names.filter((n) => n && !state.iconify[n]);
+var API = "https://api.iconify.design";
+var ICONS_KEY = "net.icons.v1";
+var limit2 = pLimit2(4);
+var brand = {
+  netflix: "selfhst:netflix",
+  disney: "selfhst:disney-plus",
+  spotify: "selfhst:spotify",
+  tiktok: "selfhst:tiktok",
+  youtube: "selfhst:youtube",
+  prime: "selfhst:amazon-prime-video",
+  chatgpt: "selfhst:chatgpt",
+  claude: "selfhst:claude",
+  gemini: "selfhst:google-gemini",
+  deepseek: "selfhst:deepseek",
+  grok: "selfhst:grok",
+  perplexity: "selfhst:perplexity-ai"
+};
+var brandIds = Object.values(brand);
+var needsTile = (id) => id === "disney" || id === "grok";
+var svg = (name) => state.icons[name] || "";
+var src = (name) => {
+  const body = svg(name);
+  return body ? `data:image/svg+xml,${encodeURIComponent(body)}` : "";
+};
+async function preload(names) {
+  const missing = [...new Set(names.filter((n) => n && !state.icons[n]))];
   if (!missing.length) return;
-  const groups = {};
-  for (const n of missing) {
-    const [prefix, name] = n.split(":");
-    (groups[prefix] = groups[prefix] || []).push(name);
+  const sets = {};
+  for (const name of missing) {
+    const [set, icon] = name.split(":");
+    (sets[set] = sets[set] || []).push(icon);
   }
-  await Promise.all(Object.keys(groups).map((prefix) => fetchLimit(async () => {
+  await Promise.all(Object.keys(sets).map((set) => limit2(async () => {
     try {
-      const res = await fetch(`${ICONIFY_API}/${prefix}.json?icons=${groups[prefix].join(",")}`);
+      const res = await fetch(`${API}/${set}.json?icons=${sets[set].join(",")}`);
       if (!res.ok) return;
       const data = await res.json();
-      const w = data.width || 24, h3 = data.height || 24;
       for (const [name, icon] of Object.entries(data.icons || {})) {
-        const vw = icon.width || w, vh = icon.height || h3;
-        state.iconify[`${prefix}:${name}`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}">${icon.body}</svg>`;
+        const w = icon.width || data.width || 24;
+        const h2 = icon.height || data.height || 24;
+        state.icons[`${set}:${name}`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}">${icon.body}</svg>`;
       }
     } catch {
     }
   })));
-  saveSvgCache();
+  try {
+    globalThis.localStorage.setItem(ICONS_KEY, JSON.stringify(state.icons));
+  } catch {
+  }
 }
-var Icon = (name, size, color, extra) => html`<Icon svg=${lucide(name)} width=${size} height=${size} fontSize=${size} textColor=${color} shrink=${0} ...${extra || {}} />`;
-var remoteSvg = (name) => state.iconify && state.iconify[name] || "";
-var Remote = (name, width, height, extra) => {
-  const svg = remoteSvg(name);
-  if (!svg) return html`<Box width=${width} height=${height} shrink=${0} />`;
-  return html`<Image src=${"data:image/svg+xml," + encodeURIComponent(svg)} width=${width} height=${height} shrink=${0} ...${extra || {}} />`;
+
+// src/i18n.js
+var lang = String(navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
+var LANG = () => lang;
+function setLang(locale) {
+  const tag = String(locale || "").toLowerCase();
+  if (tag.startsWith("zh")) lang = "zh";
+  else if (/^[a-z]{2}(-|$)/.test(tag)) lang = "en";
+}
+var ZH = {
+  "\u6807\u9898": "\u7F51\u7EDC\u8BCA\u65AD\u96F7\u8FBE",
+  "\u526F\u6807\u9898": "Scripting \xB7 \u5168\u9762\u7F51\u7EDC\u72B6\u6001\u68C0\u6D4B",
+  "\u7F51\u7EDC\u96F7\u8FBE": "\u7F51\u7EDC\u96F7\u8FBE",
+  "\u5F53\u524D\u7B56\u7565": "\u5F53\u524D\u7B56\u7565",
+  "\u9ED8\u8BA4\u89C4\u5219": "\u9ED8\u8BA4\u89C4\u5219",
+  "\u672C\u5730\u7F51\u7EDC": "\u672C\u5730\u7F51\u7EDC",
+  "\u5F53\u524D\u4EE3\u7406": "\u5F53\u524D\u4EE3\u7406",
+  "\u5DF2\u8FDE\u63A5": "\u5DF2\u8FDE\u63A5",
+  "\u79BB\u7EBF": "\u79BB\u7EBF",
+  "\u8FDE\u63A5\u6B63\u5E38": "\u8FDE\u63A5\u6B63\u5E38",
+  "\u65E0\u51FA\u53E3": "\u65E0\u51FA\u53E3",
+  "\u672A\u77E5\u7F51\u7EDC": "\u672A\u77E5\u7F51\u7EDC",
+  "WiFi": "Wi-Fi",
+  "\u4EE5\u592A\u7F51": "\u4EE5\u592A\u7F51",
+  "VPN": "VPN",
+  "\u672A\u8BC6\u522B": "\u672A\u8BC6\u522B",
+  "\u5185\u7F51IP": "\u5185\u7F51 IP",
+  "\u76F4\u8FDE\u5EF6\u8FDF": "\u76F4\u8FDE\u5EF6\u8FDF",
+  "\u76F4\u8FDE": "\u76F4\u8FDE",
+  "\u5EF6\u8FDF": "\u5EF6\u8FDF",
+  "IPv4/IPv6": "IPv4 / IPv6",
+  "DNS": "DNS",
+  "\u7CFB\u7EDF": "\u7CFB\u7EDF",
+  "UDP/QUIC": "UDP / QUIC",
+  "\u534F\u8BAE": "\u534F\u8BAE",
+  "\u8D85\u65F6": "\u8D85\u65F6",
+  "\u6D41\u5A92\u4F53\u89E3\u9501": "\u6D41\u5A92\u4F53\u89E3\u9501",
+  "AI\u89E3\u9501\u68C0\u6D4B": "AI \u89E3\u9501\u68C0\u6D4B",
+  "\u53EF\u7528": "\u53EF\u7528",
+  "\u5931\u8D25": "\u5931\u8D25",
+  "\u7EAF\u51C0": "\u7EAF\u51C0",
+  "ISP": "ISP / \u5382\u5546",
+  "\u5C5E\u6027": "\u5C5E\u6027\u7C7B\u578B",
+  "\u7EAF\u51C0\u8BC4\u5206": "\u7EAF\u51C0\u8BC4\u5206",
+  "\u98CE\u9669": "\u98CE\u9669\u7B49\u7EA7",
+  "\u8BC4\u5206\u503C": (n) => `${n} \u5206`,
+  "\u4F4F\u5B85IP": "\u4F4F\u5B85 IP",
+  "\u5546\u4E1A\u673A\u623F": "\u5546\u4E1A\u673A\u623F",
+  "\u79FB\u52A8\u7F51\u7EDC": "\u79FB\u52A8\u7F51\u7EDC",
+  "\u672A\u77E5": "\u672A\u77E5",
+  "\u4F4E\u98CE\u9669": "\u4F4E\u98CE\u9669",
+  "\u4E2D\u98CE\u9669": "\u4E2D\u98CE\u9669",
+  "\u9AD8\u98CE\u9669": "\u9AD8\u98CE\u9669",
+  "\u5A92\u4F53": "\u6D41\u5A92\u4F53",
+  "\u52A0\u8F7D\u4E2D": "\u6B63\u5728\u8BCA\u65AD\u7F51\u7EDC\u2026",
+  "\u52A0\u8F7D\u5931\u8D25": "\u8BCA\u65AD\u5931\u8D25",
+  "\u91CD\u8BD5": "\u91CD\u8BD5",
+  "\u4E0A\u6B21\u5931\u8D25": "\u4E0A\u6B21\u8BCA\u65AD\u5931\u8D25\uFF0C\u663E\u793A\u7684\u662F\u65E7\u6570\u636E",
+  "\u7ACB\u5373\u8BCA\u65AD": "\u7ACB\u5373\u8BCA\u65AD",
+  "\u663E\u793A": "\u663E\u793A",
+  "\u9690\u85CF": "\u9690\u85CF",
+  "\u5DF2\u590D\u5236": "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
+  "\u590D\u5236\u5931\u8D25": "\u590D\u5236\u5931\u8D25"
 };
-var C = () => palette(state.isDark);
-var scoreColor = (n) => {
-  const c2 = C();
-  return n >= SCORE_GOOD ? c2.green : n >= SCORE_WARN ? c2.amber : c2.red;
+var EN = {
+  "\u6807\u9898": "Network Radar",
+  "\u526F\u6807\u9898": "Scripting \xB7 Full network status check",
+  "\u7F51\u7EDC\u96F7\u8FBE": "Net Radar",
+  "\u5F53\u524D\u7B56\u7565": "Policy",
+  "\u9ED8\u8BA4\u89C4\u5219": "Default rules",
+  "\u672C\u5730\u7F51\u7EDC": "Local Network",
+  "\u5F53\u524D\u4EE3\u7406": "Proxy",
+  "\u5DF2\u8FDE\u63A5": "Connected",
+  "\u79BB\u7EBF": "Offline",
+  "\u8FDE\u63A5\u6B63\u5E38": "Connected",
+  "\u65E0\u51FA\u53E3": "No exit",
+  "\u672A\u77E5\u7F51\u7EDC": "Unknown network",
+  "WiFi": "Wi-Fi",
+  "\u4EE5\u592A\u7F51": "Ethernet",
+  "VPN": "VPN",
+  "\u672A\u8BC6\u522B": "Unknown",
+  "\u5185\u7F51IP": "LAN IP",
+  "\u76F4\u8FDE\u5EF6\u8FDF": "Direct latency",
+  "\u76F4\u8FDE": "Direct",
+  "\u5EF6\u8FDF": "Latency",
+  "IPv4/IPv6": "IPv4 / IPv6",
+  "DNS": "DNS",
+  "\u7CFB\u7EDF": "System",
+  "UDP/QUIC": "UDP / QUIC",
+  "\u534F\u8BAE": "Protocol",
+  "\u8D85\u65F6": "Timeout",
+  "\u6D41\u5A92\u4F53\u89E3\u9501": "Streaming",
+  "AI\u89E3\u9501\u68C0\u6D4B": "AI Services",
+  "\u53EF\u7528": "OK",
+  "\u5931\u8D25": "Fail",
+  "\u7EAF\u51C0": "Score",
+  "ISP": "ISP / Org",
+  "\u5C5E\u6027": "IP type",
+  "\u7EAF\u51C0\u8BC4\u5206": "Purity",
+  "\u98CE\u9669": "Risk",
+  "\u8BC4\u5206\u503C": (n) => String(n),
+  "\u4F4F\u5B85IP": "Residential",
+  "\u5546\u4E1A\u673A\u623F": "Datacenter",
+  "\u79FB\u52A8\u7F51\u7EDC": "Mobile",
+  "\u672A\u77E5": "Unknown",
+  "\u4F4E\u98CE\u9669": "Low",
+  "\u4E2D\u98CE\u9669": "Medium",
+  "\u9AD8\u98CE\u9669": "High",
+  "\u5A92\u4F53": "Media",
+  "\u52A0\u8F7D\u4E2D": "Diagnosing network\u2026",
+  "\u52A0\u8F7D\u5931\u8D25": "Diagnosis failed",
+  "\u91CD\u8BD5": "Retry",
+  "\u4E0A\u6B21\u5931\u8D25": "Last run failed; showing previous data",
+  "\u7ACB\u5373\u8BCA\u65AD": "Run diagnosis",
+  "\u663E\u793A": "Show",
+  "\u9690\u85CF": "Hide",
+  "\u5DF2\u590D\u5236": "Copied",
+  "\u590D\u5236\u5931\u8D25": "Copy failed"
 };
-var riskColor = (r) => {
-  const c2 = C();
-  return r === "\u4F4E\u98CE\u9669" ? c2.green : r === "\u4E2D\u98CE\u9669" ? c2.amber : r === "\u9AD8\u98CE\u9669" ? c2.red : c2.dim;
-};
-var latencyColor = (ms) => {
-  const c2 = C();
-  return !ms ? c2.red : ms <= LAT_GOOD ? c2.green : ms <= LAT_WARN ? c2.amber : c2.red;
+var t = (key, ...args) => {
+  const table = lang === "zh" ? ZH : EN;
+  const value = table[key] ?? ZH[key] ?? key;
+  return typeof value === "function" ? value(...args) : value;
 };
 
-// src/icon.js
-var BRAND = {
-  netflix: { icon: "selfhst:netflix" },
-  disney: { icon: "selfhst:disney-plus", tile: "#FFFFFF" },
-  spotify: { icon: "selfhst:spotify" },
-  tiktok: { icon: "selfhst:tiktok" },
-  youtube: { icon: "selfhst:youtube" },
-  prime: { icon: "selfhst:amazon-prime-video" },
-  chatgpt: { icon: "selfhst:chatgpt" },
-  claude: { icon: "selfhst:claude" },
-  gemini: { icon: "selfhst:google-gemini" },
-  deepseek: { icon: "selfhst:deepseek" },
-  grok: { icon: "selfhst:grok", tile: "#FFFFFF" },
-  perplexity: { icon: "selfhst:perplexity-ai" }
-};
-var BRAND_IDS = Object.keys(BRAND);
-var brandOf = (id) => BRAND[id] && BRAND[id].icon || "lucide:circle-help";
-var brandTile = (id) => BRAND[id] && BRAND[id].tile || null;
-var NET_ICON = "data:image/svg+xml," + encodeURIComponent(lucide("radar"));
-
-// src/state.js
+// src/store.js
+var CACHE_KEY = "net.snapshot.v1";
+var MASK_KEY = "net.masked.v1";
 var state = {
   snap: null,
-  // 最近一次诊断快照（失败时保留旧数据）
-  surge: null,
-  // Surge HTTP API 读到的 { mode, policy, node, protocol }
-  surgeError: "",
-  // Surge 读取失败原因（不影响主流程）
+  // 最近一次成功快照（失败时保留）
+  status: "idle",
+  // idle | loading | ready | error
   error: "",
-  // 最近一次诊断错误
-  lastLoadedAt: 0,
-  // 最近一次成功时间戳
+  // 最近一次失败原因
+  surge: null,
+  // Surge 出站 { mode, node, protocol }
   inputs: {},
-  // 最近一次 scheduled 拿到的 inputs（render 可能没有 env）
-  isDark: (() => {
-    try {
-      return !!(globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches);
-    } catch {
-      return false;
-    }
-  })(),
-  // 宿主主题（决定色板）；首帧先用系统外观，theme.isDark 读到后覆盖
-  online: null,
-  // 宿主网络状态 {online}
-  refreshing: false,
+  // 最近一次拿到的 inputs（render 可能没有 env）
+  theme: "auto",
+  isDark: false,
   masked: false,
-  // 出口 IP 是否打码显示（localStorage 持久化，默认取 inputs.maskIP）
-  iconify: {}
-  // Iconify 远程 SVG 缓存（系统小组件用，localStorage 持久化）
+  icons: {},
+  lastLoadedAt: 0
 };
-state.iconify = loadSvgCache();
-var CACHE_KEY = "net.snapshot.v1";
-function loadCache() {
+var read = (key, fallback) => {
   try {
-    const raw = globalThis.localStorage && globalThis.localStorage.getItem(CACHE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved && saved.snap && saved.snap.exit && saved.snap.ts) {
-      state.snap = saved.snap;
-      state.surge = saved.surge || null;
-      state.lastLoadedAt = Number(saved.at) || saved.snap.ts;
-    }
+    return JSON.parse(globalThis.localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+var write = (key, value) => {
+  try {
+    globalThis.localStorage.setItem(key, JSON.stringify(value));
   } catch {
   }
+};
+var cached = read(CACHE_KEY, null);
+if (cached && cached.snap && cached.snap.exit) {
+  state.snap = cached.snap;
+  state.surge = cached.surge || null;
+  state.lastLoadedAt = Number(cached.at) || cached.snap.ts;
+  state.status = "ready";
 }
-loadCache();
-var MASK_KEY = "net.masked.v1";
+state.masked = read(MASK_KEY, false);
+state.icons = read("net.icons.v1", {});
 try {
-  const saved = globalThis.localStorage && globalThis.localStorage.getItem(MASK_KEY);
-  if (saved !== null) state.masked = saved === "1";
+  state.isDark = !!globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
 } catch {
 }
-function isMasked(env) {
-  const inputs = env && env.inputs || state.inputs || {};
-  return state.masked || inputs.maskIP === true;
-}
+var loading = () => state.status === "loading";
+var phase = () => state.snap ? "ready" : state.status === "error" ? "problem" : "loading";
+var isStale = () => !state.snap || Date.now() - state.lastLoadedAt > REFRESH_MS;
+var masked = () => state.masked || state.inputs.maskIP === true;
+var exitIP = () => state.snap ? masked() ? mask(state.snap.exit.ip) : state.snap.exit.ip : "";
 function toggleMask() {
-  const inputs = state.inputs || {};
-  state.masked = !(state.masked || inputs.maskIP === true);
-  try {
-    globalThis.localStorage && globalThis.localStorage.setItem(MASK_KEY, state.masked ? "1" : "0");
-  } catch {
-  }
+  state.masked = !masked();
+  write(MASK_KEY, state.masked);
   $metrix.invalidate();
 }
-async function copyText(text) {
+async function copy(text) {
   try {
     await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
     $metrix.toast(t("\u5DF2\u590D\u5236"));
-  } catch (e) {
-    $metrix.toast(t("\u590D\u5236\u5931\u8D25") + String(e && e.message || e));
-  }
-}
-function saveCache() {
-  try {
-    globalThis.localStorage && globalThis.localStorage.setItem(CACHE_KEY, JSON.stringify({ snap: state.snap, surge: state.surge, at: state.lastLoadedAt }));
   } catch {
+    $metrix.toast(t("\u590D\u5236\u5931\u8D25"));
   }
 }
+var inflight = null;
 async function readTheme(pref) {
-  if (pref === "dark") return true;
-  if (pref === "light") return false;
+  if (pref === "dark" || pref === "light") return pref === "dark";
   try {
-    if (await $metrix.caniuse("theme.isDark")) return await $metrix.system("theme.isDark") === true;
+    return await $metrix.system("theme.isDark") === true;
   } catch {
+    return state.isDark;
   }
-  try {
-    return !!globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
-  } catch {
-    return false;
-  }
-}
-async function readLocale() {
-  try {
-    if (await $metrix.caniuse("app.locale")) return String(await $metrix.system("app.locale") || "");
-  } catch {
-  }
-  return "";
-}
-async function diagnose() {
-  const startedAt = Date.now();
-  const [exit, localExit, proxyLat, localLat, quic, localNet] = await Promise.all([
-    collectExit(),
-    collectLocalExit(),
-    measureLatency(GLOBAL_LATENCY_URLS),
-    measureLatency(MAINLAND_LATENCY_URLS),
-    detectQuic(),
-    readLocalNetwork()
-  ]);
-  const [media, ai] = await Promise.all([testServices(MEDIA_SERVICES, exit.cc), testServices(AI_SERVICES, exit.cc)]);
-  const local = {
-    net: localNet.net,
-    ip: localNet.ip,
-    pubIp: localExit.ip,
-    gw: "",
-    dns: "",
-    area: localExit.area,
-    carrier: localExit.carrier,
-    nat: detectNAT(localNet.ip, exit.ip),
-    vpn: localNet.vpn,
-    v6: localNet.v6
-  };
-  return {
-    v: 1,
-    ts: Date.now(),
-    src: "self",
-    masked: false,
-    exit,
-    local,
-    lat: { proxy: proxyLat, local: localLat },
-    quic,
-    media,
-    ai,
-    cost: Date.now() - startedAt
-  };
 }
 async function load(env) {
   const inputs = env && env.inputs || state.inputs || {};
   state.inputs = inputs;
-  const [isDark, online, locale] = await Promise.all([readTheme(inputs.theme), hostOnline(), readLocale()]);
-  state.isDark = isDark;
-  state.online = online;
-  if (locale) setLang(locale);
-  let snap = null;
-  if (inputs.snapshotUrl) {
-    try {
-      snap = await fetchRemoteSnapshot(String(inputs.snapshotUrl).trim());
-    } catch {
-      snap = null;
-    }
+  state.theme = inputs.theme || "auto";
+  state.isDark = await readTheme(state.theme);
+  try {
+    setLang(await $metrix.system("app.locale"));
+  } catch {
   }
-  if (!snap) snap = await diagnose();
-  state.snap = snap;
+  const remote = inputs.snapshotUrl ? await remoteSnapshot(String(inputs.snapshotUrl).trim()) : null;
+  if (remote) {
+    state.snap = remote;
+  } else {
+    const [exit, local, localLat, globalLat, isQuic, network] = await Promise.all([
+      exitInfo(),
+      localInfo(),
+      latency(LOCAL_LATENCY),
+      latency(GLOBAL_LATENCY),
+      quic(),
+      localNetwork()
+    ]);
+    const [media, ai] = await Promise.all([services(MEDIA, exit.cc), services(AI, exit.cc)]);
+    state.snap = {
+      ts: Date.now(),
+      src: "self",
+      exit,
+      local: {
+        net: network.net,
+        ip: network.ip,
+        v6: network.v6,
+        vpn: network.vpn,
+        area: local.area,
+        carrier: local.carrier,
+        nat: nat(network.ip, exit.ip)
+      },
+      lat: { proxy: globalLat, local: localLat },
+      quic: { ok: isQuic },
+      media,
+      ai
+    };
+  }
   state.surge = null;
-  state.surgeError = "";
   const key = inputs.surgeKey ? String(inputs.surgeKey).trim() : "";
   if (key) {
-    try {
-      const r = await readSurgeState(String(inputs.surgeApi || "http://127.0.0.1:6171").trim().replace(/\/+$/, ""), key);
-      state.surge = r.info;
-      state.surgeError = r.error;
-    } catch (e) {
-      state.surgeError = String(e && e.message || e);
-    }
-    if (state.surge) snap.surge = state.surge;
+    state.surge = await surgeInfo(String(inputs.surgeApi || "http://127.0.0.1:6171").trim().replace(/\/+$/, ""), key);
+    if (state.surge) state.snap.surge = state.surge;
   }
   state.lastLoadedAt = Date.now();
   state.error = "";
-  saveCache();
-  const flags = [snap.exit.cc, "CN"].map((cc) => flagIcon(cc)).filter(Boolean);
-  await preloadIcons([...BRAND_IDS.map(brandOf), ...flags]);
+  state.status = "ready";
+  write(CACHE_KEY, { snap: state.snap, surge: state.surge, at: state.lastLoadedAt });
+  const flags = [flag(state.snap.exit.cc), flag("CN")].filter(Boolean);
+  await preload([...brandIds, ...flags]);
 }
-var inflight = null;
-var loading = () => !!inflight;
 function refresh(env) {
   if (inflight) return inflight;
-  state.refreshing = true;
+  state.status = "loading";
   $metrix.invalidate();
   inflight = load(env).catch((e) => {
+    state.status = "error";
     state.error = String(e && e.message || e);
   }).finally(() => {
     inflight = null;
-    state.refreshing = false;
     $metrix.invalidate();
   });
   return inflight;
 }
-var launchRefresh = () => {
+var reload = () => {
   void refresh();
 };
-var isStale = () => !state.snap || Date.now() - state.lastLoadedAt > REFRESH_MS;
-var themePending = false;
-function syncTheme(env) {
-  if (themePending) return;
-  themePending = true;
-  const inputs = env && env.inputs || state.inputs || {};
-  readTheme(inputs.theme).then((dark) => {
-    state.isDark = dark;
-  }).catch(() => {
-  }).finally(() => {
-    themePending = false;
-    $metrix.invalidate();
-  });
-}
-function phase() {
-  if (state.snap) return "ready";
-  return state.error ? "problem" : "loading";
-}
 
-// src/ui.js
-var P = {
+// src/ui/theme.js
+import htm from "https://esm.sh/htm";
+var html = htm.bind((type, props, ...children) => {
+  const kids = children.flat(8).filter((c2) => c2 !== null && c2 !== void 0 && c2 !== false).map((c2) => typeof c2 === "string" || typeof c2 === "number" ? String(c2) : c2);
+  const node = { type, props: props || {} };
+  if (kids.length) node.children = kids;
+  return node;
+});
+var TX = (text, props) => ({ type: "Text", props: { text: String(text ?? ""), ...props } });
+var PALETTE = {
   window: ["#FAFAFC", "#2F2F36"],
   card: ["#FFFFFF", "#35353A"],
   line: ["#3C3C4329", "#FFFFFF12"],
@@ -1162,26 +858,31 @@ var P = {
   ringTrack: ["#3C3C4329", "#FFFFFF24"],
   footer: ["#3C3C430A", "#00000029"]
 };
-var c = (name) => P[name][state.isDark ? 1 : 0];
-var Tag = (text, color, bg) => html`
-  <Box padding=${[2, 6]} radius=${5} background=${bg || c("subtle")} shrink=${0}>
+var c = (name) => PALETTE[name][state.isDark ? 1 : 0];
+var scoreColor = (n) => n >= SCORE_GOOD ? c("green") : n >= SCORE_WARN ? c("amber") : c("red");
+var riskColor = (r) => ({ \u4F4E\u98CE\u9669: c("green"), \u4E2D\u98CE\u9669: c("amber"), \u9AD8\u98CE\u9669: c("red") })[r] || c("dim");
+var latColor = (ms) => !ms ? c("red") : ms <= LAT_GOOD ? c("green") : ms <= LAT_WARN ? c("amber") : c("red");
+var Icon = (name, size, color, extra) => html`<Icon svg=${lucide(name)} width=${size} height=${size} fontSize=${size} textColor=${color} shrink=${0} ...${extra || {}} />`;
+var Remote = (name, width, height) => {
+  const body = src(name);
+  return body ? html`<Image src=${body} width=${width} height=${height} shrink=${0} />` : html`<Box width=${width} height=${height} shrink=${0} />`;
+};
+var Flag = (name, width = 13, height = 10) => html`<Box border=${[1, c("line")]} radius=${2} shrink=${0}>${Remote(name, width, height)}</Box>`;
+var Tag = (text, color, bg) => html`<Box padding=${[2, 6]} radius=${5} background=${bg || c("subtle")} shrink=${0}>
     ${TX(text, { fontSize: 9, fontWeight: 600, singleLine: true, textColor: color || c("sub") })}
   </Box>`;
-var card = (children) => html`<Box background=${c("card")} border=${[1, c("line")]} radius=${12} padding=${12} gap=${6} grow=${1} basis=${0} minWidth=${0}>${children}</Box>`;
-var cardTitle = (icon, color, text, tag, tagColor, tagBg) => html`
-  <Row gap=${5} alignItems="center" fillWidth>
+var Card = (children) => html`<Box background=${c("card")} border=${[1, c("line")]} radius=${12} padding=${12} gap=${6} grow=${1} basis=${0} minWidth=${0}>${children}</Box>`;
+var CardTitle = (icon, color, title, tag, tagColor, tagBg) => html`<Row gap=${5} alignItems="center" fillWidth>
     ${Icon(icon, 11, color)}
-    ${TX(text, { fontSize: 12, fontWeight: 600, singleLine: true })}
+    ${TX(title, { fontSize: 12, fontWeight: 600, singleLine: true })}
     <Spacer />
     ${Tag(tag, tagColor, tagBg)}
   </Row>`;
-var Mini = (label, value, color) => html`
-  <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+var Field = (label, value, color) => html`<Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
     ${TX(label, { fontSize: 9, textColor: c("dim"), singleLine: true })}
     ${TX(value, { fontSize: 10.5, fontWeight: 600, singleLine: true, textColor: color || c("text") })}
   </Column>`;
-var Flag = (name, w = 13, h3 = 10) => html`<Box border=${[1, c("line")]} radius=${2} shrink=${0}>${Remote(name, w, h3)}</Box>`;
-var Copyable = (text, props) => TX(text, {
+var Copyable = (text, onCopy, props) => TX(text, {
   fontSize: 10.5,
   fontWeight: 600,
   fontFeatures: "tnum",
@@ -1191,13 +892,13 @@ var Copyable = (text, props) => TX(text, {
   margin: [-1, -4],
   radius: 4,
   cursor: "pointer",
-  tooltip: t("\u70B9\u51FB\u590D\u5236"),
   hover: { background: c("subtle") },
-  onClick: () => {
-    void copyText(text);
-  },
+  onClick: onCopy,
   ...props
 });
+
+// src/ui/panel.js
+var NET_LABEL = (net) => t(net === "WiFi" ? "WiFi" : net === "\u4EE5\u592A\u7F51" ? "\u4EE5\u592A\u7F51" : net === "VPN" ? "VPN" : net);
 function Header() {
   const mode = state.surge && state.surge.mode || t("\u9ED8\u8BA4\u89C4\u5219");
   return html`
@@ -1209,97 +910,93 @@ function Header() {
             ${TX(t("\u6807\u9898"), { fontSize: 16, fontWeight: 700, singleLine: true })}
             ${Tag("PRO", c("blue"), c("blueTint"))}
           </Row>
-          ${TX(t("\u6258\u76D8\u526F\u6807\u9898"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
+          ${TX(t("\u526F\u6807\u9898"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
         </Column>
         <Spacer />
         <Row gap=${8} alignItems="center">
           ${Icon("crosshair", 11, c("dim"))}
           <Column gap=${1}>
             ${TX(t("\u5F53\u524D\u7B56\u7565"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-            ${TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 100 })}
+            ${TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 120 })}
           </Column>
         </Row>
       </Row>
       <Box height=${1} background=${c("line")} fillWidth />
     </Column>`;
 }
-var netLabel = (net) => ({ WiFi: t("WiFi"), \u4EE5\u592A\u7F51: t("\u4EE5\u592A\u7F51"), \u8702\u7A9D\u7F51\u7EDC: t("\u8702\u7A9D\u7F51\u7EDC"), VPN: t("VPN"), \u5176\u4ED6\u7F51\u7EDC: t("\u5176\u4ED6\u7F51\u7EDC") })[net] || t("\u672A\u77E5\u7F51\u7EDC");
 function LocalCard() {
-  const s = state.snap, L = s.local, e = s.exit;
-  const connected = !!(L.ip || L.pubIp || e.ip);
-  const carrier = /^[\w.-]+\.[a-z]{2,}$/i.test(L.carrier || "") ? "" : L.carrier;
-  const flag = /中国/.test(L.area || "") ? flagIcon("CN") : "";
-  return card(html`
-    ${cardTitle("wifi", c("blue"), t("\u672C\u5730\u7F51\u7EDC"), connected ? t("\u5DF2\u8FDE\u63A5") : t("\u79BB\u7EBF"), connected ? c("green") : c("red"), connected ? c("greenTint") : c("redTint"))}
+  const { local, exit } = state.snap;
+  const online = !!(local.ip || exit.ip);
+  const name = local.carrier || NET_LABEL(local.net);
+  const flagName = /中国/.test(local.area || "") ? flag("CN") : "";
+  return Card(html`
+    ${CardTitle("wifi", c("blue"), t("\u672C\u5730\u7F51\u7EDC"), online ? t("\u5DF2\u8FDE\u63A5") : t("\u79BB\u7EBF"), online ? c("green") : c("red"), online ? c("greenTint") : c("redTint"))}
     <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
-      ${Icon(L.vpn ? "waypoints" : "wifi", 18, c("blue"))}
+      ${Icon(local.vpn ? "waypoints" : "wifi", 18, c("blue"))}
       <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
-        ${TX(carrier || netLabel(L.net), { fontSize: 13, fontWeight: 600, singleLine: true })}
+        ${TX(name, { fontSize: 13, fontWeight: 600, singleLine: true })}
         <Row gap=${4} alignItems="center">
-          ${flag ? Flag(flag) : null}
-          ${TX(shortArea(L.area), { fontSize: 9, textColor: c("sub"), singleLine: true })}
+          ${flagName ? Flag(flagName) : null}
+          ${TX(area(local.area), { fontSize: 9, textColor: c("sub"), singleLine: true })}
         </Row>
       </Column>
     </Row>
     <Row gap=${8} fillWidth>
       <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
         ${TX(t("\u5185\u7F51IP"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-        ${L.ip ? Copyable(L.ip) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
+        ${local.ip ? Copyable(local.ip, () => copy(local.ip)) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
       </Column>
-      ${Mini(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + "ms" : t("\u8D85\u65F6"), latencyColor(s.lat.local))}
+      ${Field(t("\u76F4\u8FDE\u5EF6\u8FDF"), state.snap.lat.local ? state.snap.lat.local + "ms" : t("\u8D85\u65F6"), latColor(state.snap.lat.local))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${Mini(t("IPv4/IPv6"), `${L.ip ? "\u2713" : "\u2715"} / ${L.v6 ? "\u2713" : "\u2715"}`, L.v6 ? c("green") : c("sub"))}
-      ${Mini(t("DNS"), t("\u7CFB\u7EDF"))}
+      ${Field(t("IPv4/IPv6"), `${local.ip ? "\u2713" : "\u2715"} / ${local.v6 ? "\u2713" : "\u2715"}`, local.v6 ? c("green") : c("sub"))}
+      ${Field(t("DNS"), t("\u7CFB\u7EDF"))}
     </Row>`);
 }
-function ProxyCard(env) {
-  const s = state.snap, e = s.exit, L = s.local;
-  const ok = !!e.ip;
-  const score = Math.max(0, Math.min(100, e.purity || 0));
-  const node = prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B");
-  const flag = flagIcon(e.cc || e.country);
+function ProxyCard() {
+  const { exit, lat, quic: quic2 } = state.snap;
+  const score = Math.max(0, Math.min(100, exit.purity || 0));
+  const node = prettyName(state.surge && state.surge.node || exit.city) || t("\u672A\u8BC6\u522B");
+  const flagName = flag(exit.cc);
   const protocol = state.surge && state.surge.protocol || "";
-  const col = scoreColor(score), p = score / 100;
-  const masked = isMasked(env);
-  const ip = e.ip ? masked ? maskIP(e.ip) : e.ip : "";
-  const ring = html`
-    <Box width=${44} height=${44} radius=${9999} center shrink=${0}
-         conicGradient=${{ stops: [{ color: col, at: 0 }, { color: col, at: p }, { color: c("ringTrack"), at: p }, { color: c("ringTrack"), at: 1 }] }}>
-      <Box width=${34} height=${34} radius=${9999} center background=${c("card")}>
-        <Column gap=${0} center>
-          ${TX(String(score), { fontSize: 13, fontWeight: 700, singleLine: true, textColor: col })}
-          ${TX(t("\u7EAF\u51C0"), { fontSize: 7, textColor: c("dim"), singleLine: true })}
-        </Column>
-      </Box>
-    </Box>`;
-  return card(html`
-    ${cardTitle("waypoints", c("purple"), t("\u5F53\u524D\u4EE3\u7406"), ok ? t("\u8FDE\u63A5\u6B63\u5E38") : t("\u65E0\u51FA\u53E3"), ok ? c("green") : c("red"), ok ? c("greenTint") : c("redTint"))}
+  const ip = exitIP();
+  const ring = scoreColor(score);
+  const p = score / 100;
+  return Card(html`
+    ${CardTitle("waypoints", c("purple"), t("\u5F53\u524D\u4EE3\u7406"), exit.ip ? t("\u8FDE\u63A5\u6B63\u5E38") : t("\u65E0\u51FA\u53E3"), exit.ip ? c("green") : c("red"), exit.ip ? c("greenTint") : c("redTint"))}
     <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
       ${Icon("waypoints", 18, c("purple"))}
       <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
         <Row gap=${4} alignItems="center">
-          ${flag ? Flag(flag) : null}
+          ${flagName ? Flag(flagName) : null}
           ${TX(node, { fontSize: 13, fontWeight: 600, singleLine: true })}
         </Row>
-        ${TX(shortIsp(e.isp), { fontSize: 9, textColor: c("sub"), singleLine: true })}
+        ${TX(exit.isp, { fontSize: 9, textColor: c("sub"), singleLine: true })}
       </Column>
       <Spacer />
-      ${ring}
+      <Box width=${44} height=${44} radius=${9999} center shrink=${0}
+           conicGradient=${{ stops: [{ color: ring, at: 0 }, { color: ring, at: p }, { color: c("ringTrack"), at: p }, { color: c("ringTrack"), at: 1 }] }}>
+        <Box width=${34} height=${34} radius=${9999} center background=${c("card")}>
+          <Column gap=${0} center>
+            ${TX(String(score), { fontSize: 13, fontWeight: 700, singleLine: true, textColor: ring })}
+            ${TX(t("\u7EAF\u51C0"), { fontSize: 7, textColor: c("dim"), singleLine: true })}
+          </Column>
+        </Box>
+      </Box>
     </Row>
     <Row gap=${8} fillWidth>
-      ${Mini(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + "ms" : t("\u8D85\u65F6"), latencyColor(s.lat.proxy))}
-      ${Mini("NAT", L.nat ? t(L.nat) : "\u2014", L.nat === "Open" ? c("green") : c("amber"))}
+      ${Field(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + "ms" : t("\u8D85\u65F6"), latColor(lat.proxy))}
+      ${Field("NAT", state.snap.local.nat || "\u2014", state.snap.local.nat === "Open" ? c("green") : c("amber"))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${Mini(t("UDP/QUIC"), s.quic.ok ? "\u2713 / \u2713" : "\u2715 / \u2715", s.quic.ok ? c("green") : c("amber"))}
-      ${Mini(t("\u534F\u8BAE"), protocol ? protocol.slice(0, 8) : "\u2014", protocol ? c("teal") : c("dim"))}
+      ${Field(t("UDP/QUIC"), quic2.ok ? "\u2713 / \u2713" : "\u2715 / \u2715", quic2.ok ? c("green") : c("amber"))}
+      ${Field(t("\u534F\u8BAE"), protocol || "\u2014", protocol ? c("teal") : c("dim"))}
     </Row>
     <Row gap=${6} alignItems="center" fillWidth padding=${[4, 0, 0, 0]}>
-      ${TX(t("IP"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-      ${ip ? Copyable(ip) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
+      ${TX("IP", { fontSize: 9, textColor: c("dim"), singleLine: true })}
+      ${ip ? Copyable(ip, () => copy(exit.ip)) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
       <Spacer />
-      ${ip ? TX(masked ? t("\u663E\u793A") : t("\u9690\u85CF"), {
+      ${ip ? TX(masked() ? t("\u663E\u793A") : t("\u9690\u85CF"), {
     fontSize: 9,
     textColor: c("dim"),
     singleLine: true,
@@ -1313,33 +1010,30 @@ function ProxyCard(env) {
   }) : null}
     </Row>`);
 }
-var ServiceItem = (svc) => {
-  const color = svc.ok ? c("green") : c("red");
-  const tile = brandTile(svc.id);
-  return html`
-    <Row gap=${8} alignItems="center" grow=${1} basis=${0} minWidth=${0}>
-      <Column width=${tile ? 22 : 16} height=${tile ? 22 : 16} center shrink=${0} radius=${tile ? 4 : 0} background=${tile || c("card")}>
-        ${Remote(brandOf(svc.id), 16, 16, { key: "brand-" + svc.id })}
-      </Column>
-      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
-        ${TX(svc.name, { fontSize: 12, fontWeight: 600, singleLine: true })}
-        <Row gap=${3} alignItems="center">
-          ${TX(svc.ok ? "\u2713" : "\u2715", { fontSize: 9, fontWeight: 700, textColor: color })}
-          ${TX(`${svc.cc || "--"} ${svc.ok ? t("\u53EF\u7528") : t("\u5931\u8D25")}`, { fontSize: 9, textColor: svc.ok ? c("sub") : color, singleLine: true })}
-        </Row>
-      </Column>
-    </Row>`;
-};
-var ServiceCard = (title, icon, color, items) => {
+var ServiceItem = (svc) => html`
+  <Row gap=${8} alignItems="center" grow=${1} basis=${0} minWidth=${0}>
+    <Column width=${needsTile(svc.id) ? 22 : 16} height=${needsTile(svc.id) ? 22 : 16} center shrink=${0}
+            radius=${needsTile(svc.id) ? 4 : 0} background=${needsTile(svc.id) ? "#FFFFFF" : c("card")}>
+      ${Remote(brand[svc.id], 16, 16)}
+    </Column>
+    <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+      ${TX(svc.name, { fontSize: 12, fontWeight: 600, singleLine: true })}
+      <Row gap=${3} alignItems="center">
+        ${TX(svc.ok ? "\u2713" : "\u2715", { fontSize: 9, fontWeight: 700, textColor: svc.ok ? c("green") : c("red") })}
+        ${TX(`${svc.cc || "--"} ${svc.ok ? t("\u53EF\u7528") : t("\u5931\u8D25")}`, { fontSize: 9, textColor: svc.ok ? c("sub") : c("red"), singleLine: true })}
+      </Row>
+    </Column>
+  </Row>`;
+function ServiceCard(title, icon, color, items) {
   const rows = [];
   for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
-  const okCount = items.filter((i) => i.ok).length;
-  return card(html`
-    ${cardTitle(icon, color, title, `${okCount}/${items.length}`, okCount === items.length ? c("green") : c("amber"))}
+  const ok = items.filter((i) => i.ok).length;
+  return Card(html`
+    ${CardTitle(icon, color, title, `${ok}/${items.length}`, ok === items.length ? c("green") : c("amber"))}
     <Column gap=${6} fillWidth padding=${[8, 0, 4, 0]}>
       ${rows.map((row, i) => html`<Row key=${"r" + i} gap=${10} fillWidth height=${36}>${row.map(ServiceItem)}</Row>`)}
     </Column>`);
-};
+}
 var FooterCell = (icon, color, label, value, valueColor) => html`
   <Row gap=${7} alignItems="center" grow=${1} basis=${0} minWidth=${0}>
     ${Icon(icon, 12, color)}
@@ -1349,43 +1043,43 @@ var FooterCell = (icon, color, label, value, valueColor) => html`
     </Column>
   </Row>`;
 function Footer() {
-  const e = state.snap.exit;
-  const kindKey = { "\u4F4F\u5B85 IP": "\u4F4F\u5B85IP", "\u5546\u4E1A\u673A\u623F": "\u5546\u4E1A\u673A\u623F", "\u79FB\u52A8\u7F51\u7EDC": "\u79FB\u52A8\u7F51\u7EDC" }[e.kind] || "\u672A\u77E5";
+  const { exit } = state.snap;
   return html`
     <Row gap=${12} padding=${[12, PAD]} fillWidth background=${c("footer")}>
-      ${FooterCell("server", c("blue"), t("ISP/\u5382\u5546"), shortIsp(e.isp || e.org))}
-      ${FooterCell("building-2", c("amber"), t("\u5C5E\u6027\u7C7B\u578B"), t(kindKey))}
-      ${FooterCell("shield-check", scoreColor(e.purity), t("\u7EAF\u51C0\u8BC4\u5206"), t("\u8BC4\u5206\u503C", e.purity))}
-      ${FooterCell("shield-alert", riskColor(e.risk), t("\u98CE\u9669\u7B49\u7EA7"), e.risk ? t(e.risk) : t("\u672A\u77E5"), riskColor(e.risk))}
+      ${FooterCell("server", c("blue"), t("ISP"), exit.isp)}
+      ${FooterCell("building-2", c("amber"), t("\u5C5E\u6027"), t(exit.kind))}
+      ${FooterCell("shield-check", scoreColor(exit.purity), t("\u7EAF\u51C0\u8BC4\u5206"), t("\u8BC4\u5206\u503C", exit.purity))}
+      ${FooterCell("shield-alert", riskColor(exit.risk), t("\u98CE\u9669"), t(exit.risk), riskColor(exit.risk))}
     </Row>`;
 }
-function Problem() {
-  return html`
-    <Column gap=${10} center padding=${[40, 24]} fillWidth>
-      ${Icon("triangle-alert", 24, c("red"))}
-      ${TX(t("\u52A0\u8F7D\u5931\u8D25"), { fontSize: 14, fontWeight: 600 })}
-      ${TX(state.error, { fontSize: 11, textColor: c("sub"), textAlign: "center", maxWidth: 420 })}
-      <Button onClick=${launchRefresh}>${t("\u91CD\u8BD5")}</Button>
-    </Column>`;
-}
-function Loading() {
-  return html`<Column gap=${10} center padding=${[80, 24]} fillWidth><Spinner />${TX(t("\u52A0\u8F7D\u4E2D"), { fontSize: 12, textColor: c("sub") })}</Column>`;
-}
-function Body(env) {
+var Loading = () => html`
+  <Column gap=${10} center padding=${[80, 24]} fillWidth>
+    <Spinner />
+    ${TX(t("\u52A0\u8F7D\u4E2D"), { fontSize: 12, textColor: c("sub") })}
+  </Column>`;
+var Problem = () => html`
+  <Column gap=${10} center padding=${[40, 24]} fillWidth>
+    ${Icon("triangle-alert", 24, c("red"))}
+    ${TX(t("\u52A0\u8F7D\u5931\u8D25"), { fontSize: 14, fontWeight: 600 })}
+    ${TX(state.error, { fontSize: 11, textColor: c("sub"), textAlign: "center", maxWidth: 420 })}
+    <Button onClick=${reload}>${t("\u91CD\u8BD5")}</Button>
+  </Column>`;
+var Banner = () => html`
+  <Row gap=${6} padding=${[8, PAD, 0, PAD]} fillWidth alignItems="center">
+    ${Icon("triangle-alert", 11, c("red"))}
+    ${TX(t("\u4E0A\u6B21\u5931\u8D25"), { fontSize: 10, textColor: c("sub"), grow: 1 })}
+    <Button onClick=${reload} padding=${[2, 8]} fontSize=${10}>${t("\u91CD\u8BD5")}</Button>
+  </Row>`;
+function Body() {
   const p = phase();
   if (p === "problem") return Problem();
   if (p === "loading") return html`<Column gap=${0} fillWidth>${Header()}${Loading()}</Column>`;
   return html`
     <Column gap=${0} fillWidth>
       ${Header()}
-      ${state.error ? html`
-        <Row gap=${6} padding=${[8, PAD, 0, PAD]} fillWidth alignItems="center">
-          ${Icon("triangle-alert", 11, c("red"))}
-          ${TX(t("\u4E0A\u6B21\u5931\u8D25"), { fontSize: 10, textColor: c("sub"), grow: 1 })}
-          <Button onClick=${launchRefresh} padding=${[2, 8]} fontSize=${10}>${t("\u91CD\u8BD5")}</Button>
-        </Row>` : null}
+      ${state.error ? Banner() : null}
       <Column gap=${11} padding=${[13, PAD]} fillWidth shrink=${0}>
-        <Row gap=${10} fillWidth alignItems="stretch">${LocalCard()}${ProxyCard(env)}</Row>
+        <Row gap=${10} fillWidth alignItems="stretch">${LocalCard()}${ProxyCard()}</Row>
         <Row gap=${10} fillWidth alignItems="stretch">
           ${ServiceCard(t("\u6D41\u5A92\u4F53\u89E3\u9501"), "monitor-play", c("blue"), state.snap.media)}
           ${ServiceCard(t("AI\u89E3\u9501\u68C0\u6D4B"), "sparkles", c("purple"), state.snap.ai)}
@@ -1395,292 +1089,254 @@ function Body(env) {
       ${Footer()}
     </Column>`;
 }
-function panelTree(env) {
-  return html`<Column width=${W} fontSize=${12} textColor=${c("text")} background=${c("window")} shortcuts=${{ "CmdOrCtrl+R": launchRefresh }}>${Body(env)}</Column>`;
-}
-function trayTree() {
-  const s = state.snap, e = s && s.exit;
-  const title = e && (e.cc || e.purity) ? `${e.cc || "--"} ${e.purity}` : state.error ? "!" : "\u2026";
-  const tip = e ? `${TITLE} \xB7 ${e.cc || ""} ${e.city || e.country} \xB7 ${t("\u5EF6\u8FDF")} ${s.lat.proxy || t("\u8D85\u65F6")} \xB7 ${t("\u5A92\u4F53")} ${s.media.filter((i) => i.ok).length}/${s.media.length} \xB7 ${t("AI")} ${s.ai.filter((i) => i.ok).length}/${s.ai.length}` : TITLE;
-  const tray = { icon: NET_ICON, iconTemplate: true, title, tooltip: tip, menu: [{ label: t("\u5237\u65B0\u6309\u94AE"), onClick: launchRefresh }] };
-  if (!state.snap && state.error) tray.error = state.error;
-  return tray;
+var panel = () => html`
+  <Column width=${W} fontSize=${12} textColor=${c("text")} background=${c("window")}
+          shortcuts=${{ "CmdOrCtrl+R": reload }}>
+    ${Body()}
+  </Column>`;
+function tray() {
+  const { exit, lat, media, ai } = state.snap || {};
+  const title = exit ? `${exit.cc || "--"} ${exit.purity}` : state.status === "error" ? "!" : "\u2026";
+  const tip = exit ? `${TITLE} \xB7 ${exit.cc} ${exit.city} \xB7 ${t("\u5EF6\u8FDF")} ${lat.proxy || t("\u8D85\u65F6")} \xB7 ${t("\u5A92\u4F53")} ${media.filter((i) => i.ok).length}/${media.length} \xB7 AI ${ai.filter((i) => i.ok).length}/${ai.length}` : TITLE;
+  const item = { icon: "lucide:radar", iconTemplate: true, title, tooltip: tip, menu: [{ label: t("\u7ACB\u5373\u8BCA\u65AD"), onClick: reload }] };
+  if (!state.snap && state.error) item.error = state.error;
+  return item;
 }
 
 // src/time.js
 import dayjs from "https://esm.sh/dayjs";
 import "https://esm.sh/dayjs/locale/zh-cn";
-var localeOf = () => LANG() === "zh" ? "zh-cn" : "en";
-var clockLabel = (ts) => dayjs(ts || Date.now()).locale(localeOf()).format("HH:mm");
+var at = (ts) => dayjs(ts || Date.now()).locale(LANG() === "zh" ? "zh-cn" : "en");
+var clockLabel = (ts) => at(ts).format("HH:mm");
 
-// src/widget.js
-var h2 = (type, props, ...children) => {
+// src/ui/widget.js
+var h = (type, props, ...children) => {
   const kids = children.flat(8).filter((c2) => c2 !== null && c2 !== void 0 && c2 !== false).map((c2) => typeof c2 === "string" || typeof c2 === "number" ? String(c2) : c2);
   const node = { type, props: props || {} };
   if (kids.length) node.children = kids;
   return node;
 };
-var ICON = { radar: lucide("radar") };
-var imgSrc = (name) => {
-  const svg = remoteSvg(name);
-  return svg ? "data:image/svg+xml," + encodeURIComponent(svg) : null;
+var TX2 = (text, props) => h("Text", { text: String(text ?? ""), maxLines: 1, ...props });
+var radar = lucide("radar");
+var img = (name) => {
+  const body = state.icons[name];
+  return body ? `data:image/svg+xml,${encodeURIComponent(body)}` : null;
 };
-var Img = (name, w, ht) => {
-  const src = imgSrc(name);
-  return src ? h2("Image", { src, width: w, height: ht }) : h2("Box", { width: w, height: ht });
-};
-var TX2 = (text, props) => ({ type: "Text", props: { text: String(text ?? ""), maxLines: 1, ...props } });
-var toneOfScore = (n) => n >= SCORE_GOOD ? "success" : n >= SCORE_WARN ? "warning" : "error";
-var toneOfRisk = (r) => r === "\u4F4E\u98CE\u9669" ? "success" : r === "\u4E2D\u98CE\u9669" ? "warning" : r === "\u9AD8\u98CE\u9669" ? "error" : "secondary";
-var toneOfLat = (ms) => !ms ? "error" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "error";
-function snapshot() {
+var Img = (name, w, ht) => img(name) ? h("Image", { src: img(name), width: w, height: ht }) : h("Box", { width: w, height: ht });
+var scoreTone = (n) => n >= SCORE_GOOD ? "success" : n >= SCORE_WARN ? "warning" : "error";
+var riskTone = (r) => ({ \u4F4E\u98CE\u9669: "success", \u4E2D\u98CE\u9669: "warning", \u9AD8\u98CE\u9669: "error" })[r] || "secondary";
+var latTone = (ms) => !ms ? "error" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "error";
+function view() {
   const s = state.snap;
   if (!s) {
-    return {
-      empty: true,
-      body: h2(
-        "Column",
-        { gap: 8, padding: 12 },
-        TX2(TITLE, { fontSize: 12, fontWeight: 600 }),
-        TX2(state.error ? t("\u52A0\u8F7D\u5931\u8D25") : t("\u52A0\u8F7D\u4E2D"), { fontSize: 11, color: "secondary" })
-      )
-    };
+    return { empty: h(
+      "Column",
+      { gap: 8, padding: 12 },
+      TX2(TITLE, { fontSize: 12, fontWeight: 600 }),
+      TX2(state.status === "error" ? t("\u52A0\u8F7D\u5931\u8D25") : t("\u52A0\u8F7D\u4E2D"), { fontSize: 11, color: "secondary" })
+    ) };
   }
   const e = s.exit;
-  const masked = state.inputs.maskIP || s.masked;
   return {
-    empty: false,
     s,
     e,
-    node: prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B"),
-    place: [e.country || e.region, e.city].filter(Boolean).join(" \xB7 ") || t("\u672A\u8BC6\u522B"),
-    flag: flagIcon(e.cc || e.country),
-    ip: masked ? maskIP(e.ip) : e.ip,
+    node: prettyName(state.surge && state.surge.node || e.city) || t("\u672A\u8BC6\u522B"),
+    place: e.city || e.cc || t("\u672A\u8BC6\u522B"),
+    flagName: flag(e.cc),
+    ip: e.ip,
     mediaOk: s.media.filter((i) => i.ok).length,
     aiOk: s.ai.filter((i) => i.ok).length
   };
 }
-function header(trailing) {
-  return h2(
-    "Row",
-    { gap: 6, alignItems: "center" },
-    h2("Icon", { svg: ICON.radar, size: 14, textColor: "primary" }),
-    TX2(t("\u7F51\u7EDC\u96F7\u8FBE"), { fontSize: 11, fontWeight: 600 }),
-    h2("Spacer"),
-    trailing
-  );
-}
-var metric = (label, value, color) => h2(
+var header = (trailing) => h(
+  "Row",
+  { gap: 6, alignItems: "center" },
+  h("Icon", { svg: radar, size: 14, textColor: "primary" }),
+  TX2(t("\u7F51\u7EDC\u96F7\u8FBE"), { fontSize: 11, fontWeight: 600 }),
+  h("Spacer"),
+  trailing
+);
+var metric = (label, value, color) => h(
   "Column",
   { gap: 3, alignItems: "start" },
   TX2(label, { fontSize: 9, color: "secondary" }),
   TX2(value, { fontSize: 14, fontWeight: 700, color })
 );
-function metricsRow(v) {
-  const s = v.s;
-  return h2(
+var metrics = (v) => h(
+  "Row",
+  { gap: 10, alignItems: "center" },
+  metric(t("\u5EF6\u8FDF"), v.s.lat.proxy ? v.s.lat.proxy + "ms" : t("\u8D85\u65F6"), latTone(v.s.lat.proxy)),
+  h("Spacer"),
+  metric(t("\u76F4\u8FDE"), v.s.lat.local ? v.s.lat.local + "ms" : t("\u8D85\u65F6"), latTone(v.s.lat.local)),
+  h("Spacer"),
+  metric("QUIC", v.s.quic.ok ? "\u2713" : "\u2715", v.s.quic.ok ? "success" : "error")
+);
+var serviceList = (title, items) => h(
+  "Column",
+  { gap: 6, alignItems: "start" },
+  TX2(`${title} ${items.filter((i) => i.ok).length}/${items.length}`, { fontSize: 10, fontWeight: 600, color: "secondary" }),
+  items.map((svc) => h(
     "Row",
-    { gap: 10, alignItems: "center" },
-    metric(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + "ms" : t("\u8D85\u65F6"), toneOfLat(s.lat.proxy)),
-    h2("Spacer"),
-    metric(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + "ms" : t("\u8D85\u65F6"), toneOfLat(s.lat.local)),
-    h2("Spacer"),
-    metric(t("QUIC"), s.quic.ok ? "\u2713" : "\u2715", s.quic.ok ? "success" : "error")
-  );
-}
-function serviceList(title, items, okKey) {
-  return h2(
-    "Column",
-    { gap: 6, alignItems: "start" },
-    TX2(`${title} ${items.filter((i) => i.ok).length}/${items.length}`, { fontSize: 10, fontWeight: 600, color: "secondary" }),
-    items.map((svc) => {
-      return h2(
-        "Row",
-        { key: svc.id, gap: 6, alignItems: "center" },
-        Img(brandOf(svc.id), 13, 13),
-        TX2(svc.name, { fontSize: 11 }),
-        h2("Spacer"),
-        TX2(svc.ok ? "\u2713" : "\u2715", { fontSize: 11, fontWeight: 700, color: svc.ok ? "success" : "error" })
-      );
-    })
-  );
-}
-function small() {
-  const v = snapshot();
-  if (v.empty) return v.body;
+    { key: svc.id, gap: 6, alignItems: "center" },
+    Img(brand[svc.id], 13, 13),
+    TX2(svc.name, { fontSize: 11 }),
+    h("Spacer"),
+    TX2(svc.ok ? "\u2713" : "\u2715", { fontSize: 11, fontWeight: 700, color: svc.ok ? "success" : "error" })
+  ))
+);
+var badge = (v) => h("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: riskTone(v.e.risk) });
+var scoreText = (v) => TX2(String(v.e.purity), { fontSize: 20, fontWeight: 700, color: scoreTone(v.e.purity) });
+function small(v) {
   const s = v.s;
-  return h2(
+  return h(
     "Column",
     { gap: 6, padding: 12 },
     header(TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })),
-    h2(
+    h(
       "Row",
       { gap: 6, alignItems: "center" },
-      v.flag ? Img(v.flag, 22, 16) : null,
-      TX2(String(v.e.purity), { fontSize: 26, fontWeight: 700, color: toneOfScore(v.e.purity) }),
-      h2("Spacer"),
-      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) })
+      Img(v.flagName, 22, 16),
+      TX2(String(v.e.purity), { fontSize: 26, fontWeight: 700, color: scoreTone(v.e.purity) }),
+      h("Spacer"),
+      badge(v)
     ),
     TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 10, color: "secondary" }),
-    h2("Spacer"),
-    h2(
+    h("Spacer"),
+    h(
       "Row",
       { gap: 10 },
       TX2(`${t("\u5A92\u4F53")} ${v.mediaOk}/${s.media.length}`, { fontSize: 9, color: "secondary" }),
       TX2(`${t("AI")} ${v.aiOk}/${s.ai.length}`, { fontSize: 9, color: "secondary" })
     ),
-    h2(
+    h(
       "Row",
       { gap: 10 },
-      TX2(`${t("QUIC")} ${s.quic.ok ? "\u2713" : "\u2715"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
+      TX2(`QUIC ${s.quic.ok ? "\u2713" : "\u2715"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
       TX2(`${t("\u76F4\u8FDE")} ${s.lat.local || "\u2014"}ms`, { fontSize: 9, color: "secondary" })
     )
   );
 }
-function medium() {
-  const v = snapshot();
-  if (v.empty) return v.body;
+function medium(v) {
   const s = v.s;
-  return h2(
+  return h(
     "Column",
     { gap: 6, padding: 12 },
-    header(h2(
+    header(h(
       "Row",
       { gap: 8, alignItems: "center" },
-      TX2(state.surge ? state.surge.mode : t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
+      TX2(state.surge && state.surge.mode || t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
       TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })
     )),
-    h2(
+    h(
       "Row",
       { gap: 6, alignItems: "center" },
-      v.flag ? Img(v.flag, 19, 14) : null,
+      Img(v.flagName, 19, 14),
       TX2(v.place, { fontSize: 13, fontWeight: 600 }),
-      h2("Spacer"),
-      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) }),
-      TX2(String(v.e.purity), { fontSize: 20, fontWeight: 700, color: toneOfScore(v.e.purity) })
+      h("Spacer"),
+      badge(v),
+      scoreText(v)
     ),
     TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 11 }),
-    h2("Progress", { value: (v.e.purity || 0) / 100, color: toneOfScore(v.e.purity) }),
-    h2("Spacer"),
-    metricsRow(v),
-    h2(
+    h("Progress", { value: (v.e.purity || 0) / 100, color: scoreTone(v.e.purity) }),
+    h("Spacer"),
+    metrics(v),
+    h(
       "Row",
       { gap: 8 },
-      TX2(shortIsp(v.e.isp), { fontSize: 9, color: "secondary" }),
-      h2("Spacer"),
-      TX2(`${s.local.carrier || ""} ${shortArea(s.local.area)}`.trim(), { fontSize: 9, color: "secondary" })
+      TX2(v.e.isp, { fontSize: 9, color: "secondary" }),
+      h("Spacer"),
+      TX2(`${s.local.carrier} ${s.local.area}`.trim(), { fontSize: 9, color: "secondary" })
     )
   );
 }
-function large() {
-  const v = snapshot();
-  if (v.empty) return v.body;
+function large(v) {
   const s = v.s;
-  return h2(
+  return h(
     "Column",
     { gap: 8, padding: 12 },
-    header(h2(
+    header(h(
       "Row",
       { gap: 8, alignItems: "center" },
-      TX2(state.surge ? state.surge.mode : t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
+      TX2(state.surge && state.surge.mode || t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
       TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })
     )),
-    h2(
+    h(
       "Row",
       { gap: 6, alignItems: "center" },
-      v.flag ? Img(v.flag, 19, 14) : null,
+      Img(v.flagName, 19, 14),
       TX2(v.place, { fontSize: 13, fontWeight: 600 }),
-      h2("Spacer"),
-      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) }),
-      TX2(String(v.e.purity), { fontSize: 20, fontWeight: 700, color: toneOfScore(v.e.purity) })
+      h("Spacer"),
+      badge(v),
+      scoreText(v)
     ),
     TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 11 }),
-    h2("Progress", { value: (v.e.purity || 0) / 100, color: toneOfScore(v.e.purity) }),
-    metricsRow(v),
-    h2("Spacer"),
-    h2(
+    h("Progress", { value: (v.e.purity || 0) / 100, color: scoreTone(v.e.purity) }),
+    metrics(v),
+    h("Spacer"),
+    h(
       "Grid",
       { columns: 2, gap: 12 },
       serviceList(t("\u5A92\u4F53"), s.media),
-      serviceList(t("AI"), s.ai)
+      serviceList("AI", s.ai)
     ),
-    h2(
+    h(
       "Row",
       { gap: 8 },
-      TX2(shortIsp(v.e.isp), { fontSize: 9, color: "secondary" }),
-      h2("Spacer"),
-      TX2(`${s.local.carrier || ""} ${shortArea(s.local.area)}`.trim(), { fontSize: 9, color: "secondary" })
+      TX2(v.e.isp, { fontSize: 9, color: "secondary" }),
+      h("Spacer"),
+      TX2(`${s.local.carrier} ${s.local.area}`.trim(), { fontSize: 9, color: "secondary" })
     )
   );
 }
-function widgetTree() {
-  return { small: small(), medium: medium(), large: large() };
+function widget() {
+  const v = view();
+  if (v.empty) return { small: v.empty, medium: v.empty, large: v.empty };
+  return { small: small(v), medium: medium(v), large: large(v) };
 }
 
-// src/notch.js
-var toneOf = (score, risk, lat) => ({
-  score: score >= SCORE_GOOD ? "success" : score >= SCORE_WARN ? "warning" : "danger",
-  risk: risk === "\u4F4E\u98CE\u9669" ? "success" : risk === "\u4E2D\u98CE\u9669" ? "warning" : risk === "\u9AD8\u98CE\u9669" ? "danger" : "textMuted",
-  lat: !lat ? "danger" : lat <= LAT_GOOD ? "success" : lat <= LAT_WARN ? "warning" : "danger"
-});
-function Meter(label, value, ratio, color, showBar = true) {
-  return el(
-    "Row",
-    { gap: 10, alignItems: "center", fillWidth: true, height: 24 },
-    TX(label, { fontSize: 11, textColor: "textMuted", width: 92, singleLine: true }),
-    TX(value, { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", textColor: "text", width: 76, singleLine: true }),
-    showBar ? el("Progress", { value: Math.max(0, Math.min(1, ratio)), height: 4, grow: 1, textColor: color }) : el("Box", { grow: 1 })
-  );
-}
+// src/ui/notch.js
+var scoreTone2 = (n) => n >= SCORE_GOOD ? "success" : n >= SCORE_WARN ? "warning" : "danger";
+var riskTone2 = (r) => ({ \u4F4E\u98CE\u9669: "success", \u4E2D\u98CE\u9669: "warning", \u9AD8\u98CE\u9669: "danger" })[r] || "textMuted";
+var latTone2 = (ms) => !ms ? "danger" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "danger";
+var Meter = (label, value, ratio, color) => html`
+  <Row gap=${10} alignItems="center" fillWidth height=${24}>
+    ${TX(label, { fontSize: 11, textColor: "textMuted", width: 92, singleLine: true })}
+    ${TX(value, { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", textColor: "text", width: 76, singleLine: true })}
+    <Progress value=${Math.max(0, Math.min(1, ratio))} height=${4} grow=${1} textColor=${color} />
+  </Row>`;
 function expanded() {
-  const s = state.snap, e = s ? s.exit : null;
-  if (!s) {
-    return el(
-      "Column",
-      { gap: 8, padding: [10, 14], fillWidth: true },
-      TX(t("\u52A0\u8F7D\u4E2D"), { fontSize: 12, textColor: "textMuted" }),
-      null
-    );
-  }
-  const tone = toneOf(e.purity, e.risk, s.lat.proxy);
-  const node = prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B");
-  const flag = flagIcon(e.cc || e.country);
-  const ip = state.inputs.maskIP || s.masked ? maskIP(e.ip) : e.ip;
-  const mediaOk = s.media.filter((i) => i.ok).length, aiOk = s.ai.filter((i) => i.ok).length;
-  const latRatio = (ms) => ms ? Math.max(0.08, 1 - Math.min(ms, 500) / 500) : 0;
-  const latColor = (ms) => !ms ? "danger" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "danger";
-  return el(
-    "Column",
-    { gap: 8, padding: [10, 14], fillWidth: true },
-    el(
-      "Row",
-      { gap: 8, alignItems: "center", fillWidth: true },
-      Icon("radar", 14, "text"),
-      TX(TITLE, { fontSize: 13, fontWeight: 600, textColor: "text", grow: 1, singleLine: true }),
-      TX(clockLabel(s.ts), { fontSize: 12, textColor: "textMuted", fontFeatures: "tnum", singleLine: true })
-    ),
-    el(
-      "Row",
-      { gap: 8, alignItems: "center", fillWidth: true },
-      flag ? Remote(flag, 20, 15) : null,
-      TX(node, { fontSize: 12, fontWeight: 600, textColor: "text", grow: 1, singleLine: true }),
-      TX(`${t("\u7EAF\u51C0")} ${e.purity}`, { fontSize: 12, fontWeight: 700, textColor: tone.score, singleLine: true }),
-      TX(t(e.risk), { fontSize: 11, textColor: tone.risk, singleLine: true })
-    ),
-    TX(`${ip || t("\u65E0\u51FA\u53E3")} \xB7 ${t("\u5EF6\u8FDF")} ${s.lat.proxy || t("\u8D85\u65F6")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true }),
-    Meter(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + " ms" : t("\u8D85\u65F6"), latRatio(s.lat.proxy), latColor(s.lat.proxy)),
-    Meter(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + " ms" : t("\u8D85\u65F6"), latRatio(s.lat.local), latColor(s.lat.local)),
-    Meter(t("\u7EAF\u51C0\u8BC4\u5206"), String(e.purity), e.purity / 100, tone.score),
-    Meter(t("UDP/QUIC"), s.quic.ok ? "\u2713" : "\u2715", s.quic.ok ? 1 : 0, s.quic.ok ? "success" : "warning"),
-    Meter(t("\u5A92\u4F53"), `${mediaOk}/${s.media.length}`, mediaOk / Math.max(1, s.media.length), mediaOk === s.media.length ? "success" : "warning"),
-    Meter(t("AI"), `${aiOk}/${s.ai.length}`, aiOk / Math.max(1, s.ai.length), aiOk === s.ai.length ? "success" : "warning")
-  );
+  const s = state.snap;
+  const { exit, lat, quic: quic2, media, ai } = s;
+  const node = prettyName(state.surge && state.surge.node || exit.city) || t("\u672A\u8BC6\u522B");
+  const flagName = flag(exit.cc);
+  const mediaOk = media.filter((i) => i.ok).length;
+  const aiOk = ai.filter((i) => i.ok).length;
+  const ratio = (ms) => ms ? Math.max(0.08, 1 - Math.min(ms, 500) / 500) : 0;
+  return html`
+    <Column gap=${8} padding=${[10, 14]} fillWidth>
+      <Row gap=${8} alignItems="center" fillWidth>
+        ${Icon("radar", 14, "text")}
+        ${TX(TITLE, { fontSize: 13, fontWeight: 600, textColor: "text", grow: 1, singleLine: true })}
+        ${TX(clockLabel(s.ts), { fontSize: 12, textColor: "textMuted", fontFeatures: "tnum", singleLine: true })}
+      </Row>
+      <Row gap=${8} alignItems="center" fillWidth>
+        ${flagName ? Remote(flagName, 20, 15) : null}
+        ${TX(node, { fontSize: 12, fontWeight: 600, textColor: "text", grow: 1, singleLine: true })}
+        ${TX(`${t("\u7EAF\u51C0")} ${exit.purity}`, { fontSize: 12, fontWeight: 700, textColor: scoreTone2(exit.purity), singleLine: true })}
+        ${TX(t(exit.risk), { fontSize: 11, textColor: riskTone2(exit.risk), singleLine: true })}
+      </Row>
+      ${TX(`${exit.ip || t("\u65E0\u51FA\u53E3")} \xB7 ${t("\u5EF6\u8FDF")} ${lat.proxy || t("\u8D85\u65F6")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true })}
+      ${Meter(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + " ms" : t("\u8D85\u65F6"), ratio(lat.proxy), latTone2(lat.proxy))}
+      ${Meter(t("\u76F4\u8FDE"), lat.local ? lat.local + " ms" : t("\u8D85\u65F6"), ratio(lat.local), latTone2(lat.local))}
+      ${Meter(t("\u7EAF\u51C0\u8BC4\u5206"), String(exit.purity), exit.purity / 100, scoreTone2(exit.purity))}
+      ${Meter("UDP/QUIC", quic2.ok ? "\u2713" : "\u2715", quic2.ok ? 1 : 0, quic2.ok ? "success" : "warning")}
+      ${Meter(t("\u5A92\u4F53"), `${mediaOk}/${media.length}`, mediaOk / media.length, mediaOk === media.length ? "success" : "warning")}
+      ${Meter("AI", `${aiOk}/${ai.length}`, aiOk / ai.length, aiOk === ai.length ? "success" : "warning")}
+    </Column>`;
 }
-function notchTree() {
-  const s = state.snap, e = s && s.exit;
-  const mode = typeof $metrix.outputs === "function" ? $metrix.outputs()?.notch : void 0;
-  const score = e ? e.purity : null;
-  const tone = e ? toneOf(e.purity, e.risk, 0) : null;
+function notch() {
+  const { exit } = state.snap || {};
+  const score = exit ? exit.purity : null;
   return {
     compact: {
       leading: Icon("radar", 15, "text"),
@@ -1693,35 +1349,22 @@ function notchTree() {
       })
     },
     minimal: Icon("radar", 14, "text"),
-    expanded: mode === "expanded" ? expanded() : void 0
+    expanded: state.snap && state.snap.exit ? expanded() : null
   };
 }
 
 // src/main.js
 var main_default = {
-  // 定时刷新（refresh="15m"）；env.inputs：maskIP / snapshotUrl / surgeApi / surgeKey
   async scheduled(env) {
     await refresh(env);
   },
   render(env) {
     if (env && env.inputs) state.inputs = env.inputs;
-    syncTheme(env);
-    return {
-      tray: trayTree(),
-      panel: panelTree(env),
-      widget: widgetTree(),
-      notch: notchTree()
-    };
+    return { tray: tray(), panel: panel(), widget: widget(), notch: notch() };
   },
   async event(name, payload) {
-    if (name === "system" && payload && payload.type === "network.change") {
-      launchRefresh();
-      return;
-    }
-    if (name === "lifecycle" && payload && payload.type === "expand" && !loading() && isStale()) {
-      launchRefresh();
-      return;
-    }
+    if (name === "system" && payload && payload.type === "network.change") return reload();
+    if (name === "lifecycle" && payload && payload.type === "expand" && !loading() && isStale()) return reload();
     if (name === "outputs") $metrix.invalidate();
   }
 };
