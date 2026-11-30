@@ -1,0 +1,20 @@
+{
+  "name": "net-bar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Metrix.Bar dashboard replicating the Scripting '网络诊断雷达' network diagnostic radar: exit IP purity, latency, QUIC, streaming and AI service availability",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

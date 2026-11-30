@@ -1,0 +1,1732 @@
+<bar protocol-version="0"
+      id="net"
+      title="网络诊断雷达"
+      version="0.1.0"
+      license="Apache-2.0"
+      homepage="https://github.com/0tt0/net-bar"
+      category="utilities"
+      refresh="15m"
+      placements="menubar"
+      open-mode="flyout"
+      material="solid"
+      widget="true"
+      notch="true"
+      description="出口 IP 纯净度、代理/直连延迟、QUIC 与 12 个流媒体 / AI 服务可用性，一张图看完。"
+      icon="lucide:radar">
+
+  <locale lang="en" title="Network Radar"
+          description="Exit IP purity, proxy and direct latency, QUIC, and the availability of 12 streaming and AI services at a glance." />
+
+  <permissions>
+    <network origin="http://ip-api.com" allow-http="true" />
+    <network origin="https://ipwho.is" />
+    <network origin="https://api.ipapi.is" />
+    <network origin="https://ipinfo.io" />
+    <network origin="https://myip.ipip.net" />
+    <network origin="https://ip.3322.net" />
+    <network origin="https://cp.cloudflare.com" />
+    <network origin="https://www.gstatic.com" />
+    <network origin="https://www.google.com" />
+    <network origin="http://connect.rom.miui.com" allow-http="true" />
+    <network origin="http://wifi.vivo.com.cn" allow-http="true" />
+    <network origin="https://www.baidu.com" />
+    <network origin="https://www.qq.com" />
+    <network origin="https://cloudflare-quic.com" />
+    <network origin="https://www.cloudflare.com" />
+    <network origin="https://www.netflix.com" />
+    <network origin="https://www.disneyplus.com" />
+    <network origin="https://open.spotify.com" />
+    <network origin="https://www.tiktok.com" />
+    <network origin="https://www.youtube.com" />
+    <network origin="https://www.primevideo.com" />
+    <network origin="https://chatgpt.com" />
+    <network origin="https://claude.ai" />
+    <network origin="https://gemini.google.com" />
+    <network origin="https://chat.deepseek.com" />
+    <network origin="https://grok.com" />
+    <network origin="https://www.perplexity.ai" />
+    <network origin="https://esm.sh" />
+    <network origin="https://api.iconify.design" />
+    <network origin="{{ inputs.snapshotUrl }}" from-url="true" />
+    <network origin="{{ inputs.surgeApi }}" from-url="true" />
+  </permissions>
+
+  <inputs>
+    <input name="maskIP" type="bool" default="false" label="IP 打码"
+           help="显示时把 IP 中间两段换成 *（仅影响面板/小组件上的出口 IP）。">
+      <locale lang="en" label="Mask IP" help="Replace the middle two octets of the exit IP with * in the panel and widgets." />
+    </input>
+    <input name="snapshotUrl" type="string" default="" label="远程快照地址"
+           help="可选。填 Surge 版「网络诊断雷达」脚本 SYNC 出去的 JSON 地址，填了就优先读它（可按策略组分别打点），留空则本机自测。">
+      <locale lang="en" label="Remote snapshot URL" help="Optional. JSON URL synced by the Surge edition of this radar; when set it replaces the local diagnosis (per-policy results). Leave empty to test from this Mac." />
+    </input>
+    <input name="surgeApi" type="string" default="http://127.0.0.1:6171" label="Surge HTTP API 地址"
+           help="可选。配置里的 http-api 地址，配合 x-key 读取实时出站模式、当前节点与协议。">
+      <locale lang="en" label="Surge HTTP API" help="Optional. The http-api address from your Surge config; with the key it reports the live outbound mode, current node and protocol." />
+    </input>
+    <input name="theme" type="select" label="配色" default="auto"
+           help="面板跟随宿主深浅色，或强制浅色 / 深色。">
+      <locale lang="en" label="Appearance" help="Follow the host appearance, or force light or dark." />
+      <option value="auto" label="跟随宿主"><locale lang="en" label="Follow host" /></option>
+      <option value="light" label="浅色"><locale lang="en" label="Light" /></option>
+      <option value="dark" label="深色"><locale lang="en" label="Dark" /></option>
+    </input>
+    <input name="surgeKey" type="secret" label="Surge x-key"
+           help="可选。Surge HTTP API 的 x-key。">
+      <locale lang="en" label="Surge x-key" help="Optional. The x-key of the Surge HTTP API." />
+    </input>
+  </inputs>
+
+  <docs><![CDATA[每 15 分钟自动诊断一次，点击菜单栏图标打开面板，面板里的刷新按钮可立即重测；网络切换（Wi‑Fi/有线/断网恢复）会自动重测。
+
+- 出口信息来自 ip-api / ipwho.is / ipapi.is / ipinfo 四源合并，给出纯净评分与风险等级。
+- 服务可用性沿用原脚本判定：HTTP 状态码 < 500 视为可用。
+- 「本地网络」卡的内网 IP 来自系统接口；macOS 上读不到网关与 DNS 服务器地址，故显示内网 IP，DNS 固定显示「系统」（与原 Scripting 版一致）。
+- 当 Metrix.Bar 走 HTTP/SOCKS 系统代理时，QUIC 必然不通，该项会显示 ✕。
+- Surge 用户填上 HTTP API 地址与 x-key 后，顶栏「当前策略」与「协议」会显示实时值；不填则为「默认规则」与 —。]]>
+    <locale lang="en"><![CDATA[Diagnoses every 15 minutes. Click the menu bar icon to open the panel; the refresh button runs a diagnosis immediately, and network changes (Wi‑Fi/Ethernet/online again) trigger one too.
+
+- Exit info merges ip-api, ipwho.is, ipapi.is and ipinfo into a purity score and risk level.
+- Service availability follows the original script: any HTTP status below 500 counts as available.
+- The LAN IP comes from the system interfaces. Gateway and DNS server addresses are not readable on macOS, so the card shows the LAN IP and a fixed "System" DNS label, like the original Scripting widget.
+- QUIC cannot pass while Metrix.Bar itself goes through an HTTP/SOCKS system proxy, so that field shows ✕.
+- Surge users: fill in the HTTP API address and x-key to see the live policy and protocol; otherwise they read "Default rules" and —.]]></locale></docs>
+
+  <script apis="app clipboard metrics match-media localStorage"><![CDATA[
+// src/constants.js
+var W = 528;
+var PAD = 18;
+var REFRESH_MS = 15 * 6e4;
+var TITLE = "\u7F51\u7EDC\u8BCA\u65AD\u96F7\u8FBE";
+var PALETTE = {
+  bg: ["#F1F2F6", "#2B2B2F"],
+  window: ["#FAFAFC", "#2F2F36"],
+  card: ["#FFFFFF", "#35353A"],
+  soft: ["#EEF0F5", "#3E3E45"],
+  line: ["#3C3C4329", "#FFFFFF12"],
+  text: ["#1C1C1E", "#F5F5F7"],
+  sub: ["#5D5D66", "#A6A6AE"],
+  dim: ["#82828A", "#7B7B84"],
+  green: ["#16803C", "#32D74B"],
+  amber: ["#A15C00", "#FF9F0A"],
+  red: ["#D72638", "#FF453A"],
+  blue: ["#0066CC", "#0A84FF"],
+  purple: ["#7C3AED", "#BF5AF2"],
+  teal: ["#007E8A", "#40CBE0"],
+  iconSurface: ["#3C3C4314", "#FFFFFF0F"],
+  subtleSurface: ["#3C3C4312", "#FFFFFF14"],
+  blueTint: ["#0066CC1A", "#0A84FF29"],
+  greenTint: ["#16803C1A", "#32D74B29"],
+  redTint: ["#D7263A1A", "#FF453A29"],
+  ringTrack: ["#3C3C4329", "#FFFFFF24"],
+  footer: ["#3C3C430A", "#00000029"]
+};
+function palette(isDark) {
+  const out = {};
+  for (const key of Object.keys(PALETTE)) out[key] = PALETTE[key][isDark ? 1 : 0];
+  return out;
+}
+var GLOBAL_LATENCY_URLS = [
+  "https://cp.cloudflare.com/generate_204",
+  "https://www.gstatic.com/generate_204",
+  "https://www.google.com/generate_204"
+];
+var MAINLAND_LATENCY_URLS = [
+  "http://connect.rom.miui.com/generate_204",
+  "http://wifi.vivo.com.cn/generate_204",
+  "https://www.baidu.com/favicon.ico",
+  "https://www.qq.com/favicon.ico"
+];
+var QUIC_TRACE_URLS = [
+  "https://cloudflare-quic.com/cdn-cgi/trace",
+  "https://www.cloudflare.com/cdn-cgi/trace"
+];
+var MEDIA_SERVICES = [
+  { id: "netflix", name: "Netflix", url: "https://www.netflix.com/title/81215567" },
+  { id: "disney", name: "Disney+", url: "https://www.disneyplus.com/" },
+  { id: "spotify", name: "Spotify", url: "https://open.spotify.com/" },
+  { id: "tiktok", name: "TikTok", url: "https://www.tiktok.com/" },
+  { id: "youtube", name: "YouTube", url: "https://www.youtube.com/" },
+  { id: "prime", name: "Prime", url: "https://www.primevideo.com/" }
+];
+var AI_SERVICES = [
+  { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+  { id: "claude", name: "Claude", url: "https://claude.ai/" },
+  { id: "gemini", name: "Gemini", url: "https://gemini.google.com/" },
+  { id: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/" },
+  { id: "grok", name: "Grok", url: "https://grok.com/" },
+  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/" }
+];
+var SCORE_GOOD = 75;
+var SCORE_WARN = 45;
+var LAT_GOOD = 220;
+var LAT_WARN = 500;
+
+// src/api.js
+import pLimit from "https://esm.sh/p-limit";
+
+// src/i18n.js
+var lang = String(navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
+var LANG = () => lang;
+var setLang = (locale) => {
+  const l = String(locale || "").toLowerCase();
+  if (l.startsWith("zh")) lang = "zh";
+  else if (/^[a-z]{2}(-|$)/.test(l)) lang = "en";
+};
+var t = (key, ...args) => {
+  const table = I18N[lang] || I18N.zh;
+  const v = table[key] ?? I18N.zh[key] ?? key;
+  return typeof v === "function" ? v(...args) : v;
+};
+var I18N = {
+  zh: {
+    "\u6807\u9898": "\u7F51\u7EDC\u8BCA\u65AD\u96F7\u8FBE",
+    "\u526F\u6807\u9898": "Metrix.Bar \xB7 \u5168\u9762\u7F51\u7EDC\u72B6\u6001\u68C0\u6D4B",
+    "\u6258\u76D8\u526F\u6807\u9898": "Scripting \xB7 \u5168\u9762\u7F51\u7EDC\u72B6\u6001\u68C0\u6D4B",
+    "\u5237\u65B0\u6309\u94AE": "\u7ACB\u5373\u8BCA\u65AD",
+    "IP": "IP",
+    "\u70B9\u51FB\u590D\u5236": "\u70B9\u51FB\u590D\u5236",
+    "\u9690\u85CF": "\u9690\u85CF",
+    "\u663E\u793A": "\u663E\u793A",
+    "\u5DF2\u590D\u5236": "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
+    "\u590D\u5236\u5931\u8D25": "\u590D\u5236\u5931\u8D25\uFF1A",
+    "\u5F53\u524D\u7B56\u7565": "\u5F53\u524D\u7B56\u7565",
+    "\u9ED8\u8BA4\u89C4\u5219": "\u9ED8\u8BA4\u89C4\u5219",
+    "\u672C\u5730\u7F51\u7EDC": "\u672C\u5730\u7F51\u7EDC",
+    "\u5F53\u524D\u4EE3\u7406": "\u5F53\u524D\u4EE3\u7406",
+    "\u5DF2\u8FDE\u63A5": "\u5DF2\u8FDE\u63A5",
+    "\u79BB\u7EBF": "\u79BB\u7EBF",
+    "\u8FDE\u63A5\u6B63\u5E38": "\u8FDE\u63A5\u6B63\u5E38",
+    "\u65E0\u51FA\u53E3": "\u65E0\u51FA\u53E3",
+    "\u672A\u77E5\u7F51\u7EDC": "\u672A\u77E5\u7F51\u7EDC",
+    "WiFi": "Wi\u2011Fi",
+    "\u4EE5\u592A\u7F51": "\u4EE5\u592A\u7F51",
+    "\u8702\u7A9D\u7F51\u7EDC": "\u8702\u7A9D\u7F51\u7EDC",
+    "VPN": "VPN",
+    "\u5176\u4ED6\u7F51\u7EDC": "\u5176\u4ED6\u7F51\u7EDC",
+    "\u672A\u8BC6\u522B": "\u672A\u8BC6\u522B",
+    "\u76F4\u8FDE\u51FA\u53E3": "\u76F4\u8FDE\u51FA\u53E3",
+    "\u7F51\u5173": "\u7F51\u5173",
+    "\u5185\u7F51IP": "\u5185\u7F51 IP",
+    "\u76F4\u8FDE\u5EF6\u8FDF": "\u76F4\u8FDE\u5EF6\u8FDF",
+    "\u76F4\u8FDE": "\u76F4\u8FDE",
+    "\u5EF6\u8FDF": "\u5EF6\u8FDF",
+    "IPv4/IPv6": "IPv4 / IPv6",
+    "DNS": "DNS",
+    "\u7CFB\u7EDF": "\u7CFB\u7EDF",
+    "UDP/QUIC": "UDP / QUIC",
+    "\u534F\u8BAE": "\u534F\u8BAE",
+    "\u8D85\u65F6": "\u8D85\u65F6",
+    "\u6D41\u5A92\u4F53\u89E3\u9501": "\u6D41\u5A92\u4F53\u89E3\u9501",
+    "AI\u89E3\u9501\u68C0\u6D4B": "AI \u89E3\u9501\u68C0\u6D4B",
+    "\u53EF\u7528": "\u53EF\u7528",
+    "\u5931\u8D25": "\u5931\u8D25",
+    "\u7EAF\u51C0": "\u7EAF\u51C0",
+    "ISP/\u5382\u5546": "ISP / \u5382\u5546",
+    "\u5C5E\u6027\u7C7B\u578B": "\u5C5E\u6027\u7C7B\u578B",
+    "\u7EAF\u51C0\u8BC4\u5206": "\u7EAF\u51C0\u8BC4\u5206",
+    "\u98CE\u9669\u7B49\u7EA7": "\u98CE\u9669\u7B49\u7EA7",
+    "\u8BC4\u5206\u503C": (n) => n + " \u5206",
+    "\u4F4E\u98CE\u9669": "\u4F4E\u98CE\u9669",
+    "\u4E2D\u98CE\u9669": "\u4E2D\u98CE\u9669",
+    "\u9AD8\u98CE\u9669": "\u9AD8\u98CE\u9669",
+    "\u4F4F\u5B85IP": "\u4F4F\u5B85 IP",
+    "\u5546\u4E1A\u673A\u623F": "\u5546\u4E1A\u673A\u623F",
+    "\u79FB\u52A8\u7F51\u7EDC": "\u79FB\u52A8\u7F51\u7EDC",
+    "\u672A\u77E5": "\u672A\u77E5",
+    "NAT": "NAT",
+    "CGNAT": "CGNAT",
+    "Open": "Open",
+    "\u4E2D\u56FD\u79FB\u52A8": "\u4E2D\u56FD\u79FB\u52A8",
+    "\u4E2D\u56FD\u8054\u901A": "\u4E2D\u56FD\u8054\u901A",
+    "\u4E2D\u56FD\u7535\u4FE1": "\u4E2D\u56FD\u7535\u4FE1",
+    "\u4E2D\u56FD\u5E7F\u7535": "\u4E2D\u56FD\u5E7F\u7535",
+    "\u6559\u80B2\u7F51": "\u6559\u80B2\u7F51",
+    "\u963F\u91CC\u4E91": "\u963F\u91CC\u4E91",
+    "\u817E\u8BAF\u4E91": "\u817E\u8BAF\u4E91",
+    "\u4E2D\u56FD\u5927\u9646": "\u4E2D\u56FD\u5927\u9646",
+    "\u52A0\u8F7D\u4E2D": "\u6B63\u5728\u8BCA\u65AD\u7F51\u7EDC\u2026",
+    "\u52A0\u8F7D\u63D0\u793A": "\u9996\u6B21\u8BCA\u65AD\u7EA6\u9700 3\u20136 \u79D2",
+    "\u52A0\u8F7D\u5931\u8D25": "\u8BCA\u65AD\u5931\u8D25",
+    "\u91CD\u8BD5": "\u91CD\u8BD5",
+    "\u4E0A\u6B21\u5931\u8D25": "\u4E0A\u6B21\u8BCA\u65AD\u5931\u8D25\uFF0C\u5C55\u793A\u7684\u662F\u65E7\u6570\u636E",
+    "\u622A\u56FE\u6210\u529F": "\u622A\u56FE\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
+    "\u622A\u56FE\u5931\u8D25": (e) => "\u622A\u56FE\u5931\u8D25\uFF1A" + e,
+    "\u622A\u56FE\u4E0D\u652F\u6301": "\u5F53\u524D\u5BBF\u4E3B\u4E0D\u652F\u6301\u9762\u677F\u622A\u56FE",
+    "\u5A92\u4F53": "\u6D41\u5A92\u4F53",
+    "AI": "AI",
+    "QUIC": "QUIC",
+    "\u5DF2\u901A": "\u2713 \u5DF2\u901A",
+    "\u88AB\u62E6": "\u2715 \u88AB\u62E6",
+    "\u7F51\u7EDC\u96F7\u8FBE": "\u7F51\u7EDC\u96F7\u8FBE"
+  },
+  en: {
+    "\u6807\u9898": "Network Radar",
+    "\u526F\u6807\u9898": "Metrix.Bar \xB7 Full network status check",
+    "\u6258\u76D8\u526F\u6807\u9898": "Scripting \xB7 Full network status check",
+    "\u5237\u65B0\u6309\u94AE": "Run diagnosis",
+    "IP": "IP",
+    "\u70B9\u51FB\u590D\u5236": "Click to copy",
+    "\u9690\u85CF": "Hide",
+    "\u663E\u793A": "Show",
+    "\u5DF2\u590D\u5236": "Copied to clipboard",
+    "\u590D\u5236\u5931\u8D25": "Copy failed: ",
+    "\u5F53\u524D\u7B56\u7565": "Policy",
+    "\u9ED8\u8BA4\u89C4\u5219": "Default rules",
+    "\u672C\u5730\u7F51\u7EDC": "Local Network",
+    "\u5F53\u524D\u4EE3\u7406": "Proxy",
+    "\u5DF2\u8FDE\u63A5": "Connected",
+    "\u79BB\u7EBF": "Offline",
+    "\u8FDE\u63A5\u6B63\u5E38": "Connected",
+    "\u65E0\u51FA\u53E3": "No exit",
+    "\u672A\u77E5\u7F51\u7EDC": "Unknown network",
+    "WiFi": "Wi\u2011Fi",
+    "\u4EE5\u592A\u7F51": "Ethernet",
+    "\u8702\u7A9D\u7F51\u7EDC": "Cellular",
+    "VPN": "VPN",
+    "\u5176\u4ED6\u7F51\u7EDC": "Other",
+    "\u672A\u8BC6\u522B": "Unknown",
+    "\u76F4\u8FDE\u51FA\u53E3": "Direct",
+    "\u7F51\u5173": "Gateway",
+    "\u5185\u7F51IP": "LAN IP",
+    "\u76F4\u8FDE\u5EF6\u8FDF": "Direct latency",
+    "\u76F4\u8FDE": "Direct",
+    "\u5EF6\u8FDF": "Latency",
+    "IPv4/IPv6": "IPv4 / IPv6",
+    "DNS": "DNS",
+    "\u7CFB\u7EDF": "System",
+    "UDP/QUIC": "UDP / QUIC",
+    "\u534F\u8BAE": "Protocol",
+    "\u8D85\u65F6": "Timeout",
+    "\u6D41\u5A92\u4F53\u89E3\u9501": "Streaming",
+    "AI\u89E3\u9501\u68C0\u6D4B": "AI Services",
+    "\u53EF\u7528": "OK",
+    "\u5931\u8D25": "Fail",
+    "\u7EAF\u51C0": "Score",
+    "ISP/\u5382\u5546": "ISP / Org",
+    "\u5C5E\u6027\u7C7B\u578B": "IP type",
+    "\u7EAF\u51C0\u8BC4\u5206": "Purity",
+    "\u98CE\u9669\u7B49\u7EA7": "Risk",
+    "\u8BC4\u5206\u503C": (n) => String(n),
+    "\u4F4E\u98CE\u9669": "Low",
+    "\u4E2D\u98CE\u9669": "Medium",
+    "\u9AD8\u98CE\u9669": "High",
+    "\u4F4F\u5B85IP": "Residential",
+    "\u5546\u4E1A\u673A\u623F": "Datacenter",
+    "\u79FB\u52A8\u7F51\u7EDC": "Mobile",
+    "\u672A\u77E5": "Unknown",
+    "NAT": "NAT",
+    "CGNAT": "CGNAT",
+    "Open": "Open",
+    "\u4E2D\u56FD\u79FB\u52A8": "China Mobile",
+    "\u4E2D\u56FD\u8054\u901A": "China Unicom",
+    "\u4E2D\u56FD\u7535\u4FE1": "China Telecom",
+    "\u4E2D\u56FD\u5E7F\u7535": "China Broadnet",
+    "\u6559\u80B2\u7F51": "CERNET",
+    "\u963F\u91CC\u4E91": "Alibaba Cloud",
+    "\u817E\u8BAF\u4E91": "Tencent Cloud",
+    "\u4E2D\u56FD\u5927\u9646": "Mainland China",
+    "\u52A0\u8F7D\u4E2D": "Diagnosing network\u2026",
+    "\u52A0\u8F7D\u63D0\u793A": "First run takes 3\u20136 seconds",
+    "\u52A0\u8F7D\u5931\u8D25": "Diagnosis failed",
+    "\u91CD\u8BD5": "Retry",
+    "\u4E0A\u6B21\u5931\u8D25": "Last run failed; showing previous data",
+    "\u622A\u56FE\u6210\u529F": "Screenshot copied to clipboard",
+    "\u622A\u56FE\u5931\u8D25": (e) => "Screenshot failed: " + e,
+    "\u622A\u56FE\u4E0D\u652F\u6301": "Panel screenshots are not supported here",
+    "\u5A92\u4F53": "Media",
+    "AI": "AI",
+    "QUIC": "QUIC",
+    "\u5DF2\u901A": "\u2713 Open",
+    "\u88AB\u62E6": "\u2715 Blocked",
+    "\u7F51\u7EDC\u96F7\u8FBE": "Net Radar"
+  }
+};
+
+// src/api.js
+var zh = t;
+var limit = pLimit(4);
+function httpText(url, timeoutMs = 9e3) {
+  return limit(async () => {
+    const started = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        // 宿主自带 User-Agent: Metrix.Bar/<version>；自定义 UA/Cache-Control 头会让 fetch 直接抛错
+        headers: { Accept: "application/json,text/plain,text/html,*/*" }
+      });
+      const text = await res.text();
+      return { ok: res.status >= 200 && res.status < 500, status: res.status, text, ms: Math.max(1, Date.now() - started) };
+    } catch (_) {
+      return { ok: false, status: 0, text: "", ms: Math.max(1, Date.now() - started) };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+async function httpJson(url, timeoutMs = 9e3) {
+  const r = await httpText(url, timeoutMs);
+  if (!r.text) return { ok: false, status: r.status, data: null, ms: r.ms };
+  try {
+    return { ok: r.status > 0 && r.status < 500, status: r.status, data: JSON.parse(r.text), ms: r.ms };
+  } catch (_) {
+    return { ok: false, status: r.status, data: null, ms: r.ms };
+  }
+}
+var clean = (v) => v === null || v === void 0 ? "" : String(v).trim();
+var COUNTRY_NAMES = {
+  \u4E2D\u56FD: "CN",
+  \u4E2D\u56FD\u5927\u9646: "CN",
+  \u53F0\u6E7E: "TW",
+  \u53F0\u6E7E\u7701: "TW",
+  \u9999\u6E2F: "HK",
+  \u6FB3\u95E8: "MO",
+  \u65E5\u672C: "JP",
+  \u97E9\u56FD: "KR",
+  \u65B0\u52A0\u5761: "SG",
+  \u7F8E\u56FD: "US",
+  \u82F1\u56FD: "GB",
+  \u5FB7\u56FD: "DE",
+  \u6CD5\u56FD: "FR",
+  \u8377\u5170: "NL",
+  \u4FC4\u7F57\u65AF: "RU",
+  \u52A0\u62FF\u5927: "CA",
+  \u6FB3\u5927\u5229\u4E9A: "AU",
+  \u5370\u5EA6: "IN",
+  \u571F\u8033\u5176: "TR",
+  \u8D8A\u5357: "VN",
+  \u6CF0\u56FD: "TH",
+  \u9A6C\u6765\u897F\u4E9A: "MY",
+  \u83F2\u5F8B\u5BBE: "PH",
+  \u5370\u5EA6\u5C3C\u897F\u4E9A: "ID",
+  \u963F\u8054\u914B: "AE",
+  \u5DF4\u897F: "BR",
+  \u963F\u6839\u5EF7: "AR",
+  \u5357\u975E: "ZA",
+  \u5C3C\u65E5\u5229\u4E9A: "NG",
+  \u5DF4\u57FA\u65AF\u5766: "PK",
+  \u4E4C\u514B\u5170: "UA"
+};
+function countryCode(value) {
+  const text = clean(value).toUpperCase();
+  if (/^[A-Z]{2}$/.test(text)) return text;
+  const name = clean(value);
+  if (!name) return "";
+  for (const key of Object.keys(COUNTRY_NAMES)) if (name.includes(key)) return COUNTRY_NAMES[key];
+  return "";
+}
+var flagIcon = (cc) => {
+  const code = countryCode(cc);
+  return code ? `flagpack:${code.toLowerCase()}` : "";
+};
+function maskIP(ip) {
+  const v = clean(ip);
+  if (!v) return v;
+  const p = v.split(".");
+  if (p.length === 4) return `${p[0]}.${p[1]}.*.*`;
+  const g = v.split(":");
+  if (g.length > 2) return `${g.slice(0, 2).join(":")}:***`;
+  return v;
+}
+function shortCarrier(value) {
+  const text = clean(value);
+  if (!text) return "";
+  if (/移动|cmcc|china mobile/i.test(text)) return zh("\u4E2D\u56FD\u79FB\u52A8");
+  if (/联通|unicom/i.test(text)) return zh("\u4E2D\u56FD\u8054\u901A");
+  if (/电信|telecom|chinanet/i.test(text)) return zh("\u4E2D\u56FD\u7535\u4FE1");
+  if (/广电|broadnet/i.test(text)) return zh("\u4E2D\u56FD\u5E7F\u7535");
+  if (/教育|edu\.cn/i.test(text)) return zh("\u6559\u80B2\u7F51");
+  if (/阿里|alibaba|aliyun/i.test(text)) return zh("\u963F\u91CC\u4E91");
+  if (/腾讯|tencent/i.test(text)) return zh("\u817E\u8BAF\u4E91");
+  return text.length > 14 ? text.slice(0, 14) : text;
+}
+function shortIsp(value) {
+  const text = clean(value);
+  if (!text) return "\u672A\u77E5";
+  if (/china mobile|cmcc/i.test(text)) return zh("\u4E2D\u56FD\u79FB\u52A8");
+  if (/china unicom|unicom/i.test(text)) return zh("\u4E2D\u56FD\u8054\u901A");
+  if (/china telecom|chinanet/i.test(text)) return zh("\u4E2D\u56FD\u7535\u4FE1");
+  if (/oracle/i.test(text)) return "Oracle";
+  if (/chunghwa|hinet/i.test(text)) return "\u4E2D\u534E\u7535\u4FE1";
+  if (/taiwan mobile|taiwanmobile/i.test(text)) return "\u53F0\u6E7E\u5927\u54E5\u5927";
+  if (/kddi|ntt/i.test(text)) return "KDDI";
+  if (/softbank/i.test(text)) return "SoftBank";
+  if (/amazon|aws/i.test(text)) return "AWS";
+  if (/google/i.test(text)) return "Google";
+  if (/cloudflare/i.test(text)) return "Cloudflare";
+  if (/digitalocean/i.test(text)) return "DigitalOcean";
+  if (/microsoft|azure/i.test(text)) return "Azure";
+  if (/tencent/i.test(text)) return zh("\u817E\u8BAF\u4E91");
+  if (/alibaba|aliyun/i.test(text)) return zh("\u963F\u91CC\u4E91");
+  const first = text.split(/[,，]/)[0].split(/\s{2,}/)[0];
+  return first.length > 18 ? `${first.slice(0, 17)}\u2026` : first;
+}
+function shortArea(area) {
+  const parts = String(area || "").replace(/中国大陆|中国/g, " ").split(/\s+/).filter(Boolean);
+  if (!parts.length) return "\u4E2D\u56FD\u5927\u9646";
+  const uniq = [];
+  for (const p of parts) if (!uniq.includes(p)) uniq.push(p);
+  return uniq.slice(-2).join(" ");
+}
+function prettyName(value) {
+  const raw = clean(value);
+  if (!raw) return "";
+  const stripped = raw.replace(/[\u{1F000}-\u{1FAFF}]/gu, "").replace(/[\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[\u{E0020}-\u{E007F}]/gu, "").replace(/\s+/g, " ").trim();
+  return stripped || raw;
+}
+function parseIPv4(ip) {
+  const p = clean(ip).split(".");
+  if (p.length !== 4) return null;
+  const v = p.map(Number);
+  if (v.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return null;
+  return v;
+}
+var isPrivateIPv4 = (ip) => {
+  const p = parseIPv4(ip);
+  return !!p && (p[0] === 10 || p[0] === 172 && p[1] >= 16 && p[1] <= 31 || p[0] === 192 && p[1] === 168);
+};
+var isCGNATIPv4 = (ip) => {
+  const p = parseIPv4(ip);
+  return !!p && p[0] === 100 && p[1] >= 64 && p[1] <= 127;
+};
+var isPublicIPv4 = (ip) => {
+  const p = parseIPv4(ip);
+  return !!p && !isPrivateIPv4(ip) && !isCGNATIPv4(ip) && p[0] !== 0 && p[0] !== 127 && p[0] < 224 && !(p[0] === 169 && p[1] === 254);
+};
+function detectNAT(localIP, exitIP) {
+  if (!localIP || !exitIP) return "\u672A\u77E5";
+  if (isCGNATIPv4(localIP)) return "CGNAT";
+  if (isPrivateIPv4(localIP) && isPublicIPv4(exitIP)) return "Open";
+  if (isPublicIPv4(localIP)) return "Open";
+  if (isPrivateIPv4(localIP)) return "NAT";
+  return "\u672A\u77E5";
+}
+var EMPTY_FLAGS = () => ({ proxy: false, vpn: false, tor: false, abuser: false, hosting: false, datacenter: false, mobile: false, residential: false });
+function classifyKind(f) {
+  if (f.mobile) return "\u79FB\u52A8\u7F51\u7EDC";
+  if (f.residential) return "\u4F4F\u5B85 IP";
+  if (f.datacenter || f.hosting) return "\u5546\u4E1A\u673A\u623F";
+  if (f.proxy || f.vpn) return "\u4F4F\u5B85 IP";
+  return "\u672A\u77E5\u7F51\u7EDC";
+}
+function purityScore(f, kind) {
+  let score = kind === "\u4F4F\u5B85 IP" || kind === "\u79FB\u52A8\u7F51\u7EDC" ? 92 : kind === "\u5546\u4E1A\u673A\u623F" ? 78 : 72;
+  const pv = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
+  if (f.tor) score -= 55;
+  if (f.abuser) score -= 35;
+  if (pv >= 2) score -= 30;
+  else if (pv === 1) score -= 16;
+  if (kind === "\u5546\u4E1A\u673A\u623F" || f.datacenter || f.hosting) score -= 8;
+  if ((kind === "\u4F4F\u5B85 IP" || kind === "\u79FB\u52A8\u7F51\u7EDC") && !f.proxy && !f.vpn && !f.tor && !f.abuser) score += 3;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+function riskLevel(f, score) {
+  const pv = (f.proxy ? 1 : 0) + (f.vpn ? 1 : 0);
+  if (f.tor || f.abuser || score < 45 || pv >= 2 && score < 60) return "\u9AD8\u98CE\u9669";
+  if (score < 75 || f.datacenter || f.hosting || pv > 0) return "\u4E2D\u98CE\u9669";
+  return "\u4F4E\u98CE\u9669";
+}
+async function collectExit() {
+  const stamp = Date.now();
+  const [a0, b0, c0, d0] = await Promise.all([
+    httpJson(`http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,countryCode,regionName,city,isp,org,as,asname,proxy,hosting,mobile&_=${stamp}`, 9e3),
+    httpJson(`https://ipwho.is/?lang=zh-CN&_=${stamp}`, 9e3),
+    httpJson(`https://api.ipapi.is/?_=${stamp}`, 9e3),
+    httpJson(`https://ipinfo.io/json?_=${stamp}`, 9e3)
+  ]);
+  const a = a0.data || null, b = b0.data || null, c2 = c0.data || null, d = d0.data || null;
+  const f = EMPTY_FLAGS();
+  const ip = clean(a?.query) || clean(b?.ip) || clean(c2?.ip) || clean(d?.ip);
+  const cc = countryCode(a?.countryCode) || countryCode(b?.country_code) || countryCode(c2?.location?.country_code) || countryCode(d?.country);
+  const country = clean(a?.country) || clean(b?.country) || clean(c2?.location?.country) || clean(d?.country);
+  const region = clean(a?.regionName) || clean(b?.region) || clean(c2?.location?.state) || clean(d?.region);
+  const city = clean(a?.city) || clean(b?.city) || clean(c2?.location?.city) || clean(d?.city);
+  let isp = clean(a?.isp) || clean(b?.connection?.isp) || clean(b?.connection?.org) || clean(c2?.company?.name);
+  let org = clean(a?.org) || clean(b?.connection?.org) || clean(c2?.asn?.org);
+  let asn = clean(a?.as) || (b?.connection?.asn ? `AS${b.connection.asn}` : "") || (c2?.asn?.asn ? `AS${c2.asn.asn}` : "");
+  if (!asn && clean(d?.org)) {
+    const m = clean(d.org).match(/^(AS\d+)\s+(.*)$/);
+    if (m) {
+      asn = m[1];
+      org = org || m[2];
+    } else org = org || clean(d.org);
+  }
+  if (!isp) isp = org;
+  if (a) {
+    f.proxy = f.proxy || a.proxy === true;
+    f.hosting = f.hosting || a.hosting === true;
+    f.mobile = f.mobile || a.mobile === true;
+  }
+  if (c2) {
+    f.mobile = f.mobile || c2.is_mobile === true;
+    f.datacenter = f.datacenter || c2.is_datacenter === true;
+    f.proxy = f.proxy || c2.is_proxy === true;
+    f.vpn = f.vpn || c2.is_vpn === true;
+    f.tor = f.tor || c2.is_tor === true;
+    f.abuser = f.abuser || c2.is_abuser === true;
+  }
+  if (!ip) return { ip: "", cc: "", country: "", region: "", city: "", isp: "", asn: "", org: "", proxy: false, hosting: false, mobile: false, kind: "\u672A\u77E5\u7F51\u7EDC", purity: 0, risk: "\u672A\u77E5" };
+  f.residential = !f.datacenter && !f.hosting && !f.proxy && !f.vpn && !f.tor && !f.mobile;
+  const kind = classifyKind(f);
+  const purity = purityScore(f, kind);
+  return { ip, cc, country, region, city, isp, asn, org, proxy: f.proxy || f.vpn, hosting: f.hosting || f.datacenter, mobile: f.mobile, kind, purity, risk: riskLevel(f, purity) };
+}
+async function collectLocalExit() {
+  const [ipip, plain] = await Promise.all([httpText("https://myip.ipip.net", 7e3), httpText("https://ip.3322.net", 7e3)]);
+  let ip = "", area = "", carrier = "";
+  const text = clean(ipip.text);
+  const ipMatched = text.match(/IP[：:\s]*(\d{1,3}(?:\.\d{1,3}){3})/i);
+  if (ipMatched) ip = ipMatched[1];
+  const fromMatched = text.match(/来自于[：:\s]*(.+)/);
+  if (fromMatched) {
+    const parts = fromMatched[1].trim().split(/\s+/).filter(Boolean);
+    if (parts.length) {
+      carrier = parts[parts.length - 1];
+      area = parts.slice(0, -1).join(" ");
+    }
+  }
+  if (!ip) {
+    const m = clean(plain.text).match(/(\d{1,3}(?:\.\d{1,3}){3})/);
+    if (m) ip = m[1];
+  }
+  if (ip && (!area || !carrier)) {
+    const detail = await httpJson(`http://ip-api.com/json/${ip}?lang=zh-CN&fields=status,country,regionName,city,isp,org&_=${Date.now()}`, 7e3);
+    const data = detail.data || null;
+    if (data && data.status === "success") {
+      area = area || [clean(data.country), clean(data.regionName), clean(data.city)].filter(Boolean).join(" ");
+      carrier = carrier || clean(data.isp) || clean(data.org);
+    }
+  }
+  return { ip, area: area || "\u4E2D\u56FD\u5927\u9646", carrier: shortCarrier(carrier) };
+}
+var bust = (url) => url + (url.includes("?") ? "&" : "?") + `_=${Date.now()}`;
+async function measureLatency(urls) {
+  const rs = await Promise.all(urls.map((u) => httpText(bust(u), 7e3)));
+  const passed = rs.filter((r) => r.ok).sort((x, y) => x.ms - y.ms);
+  return passed.length ? passed[0].ms : 0;
+}
+async function detectQuic() {
+  const rs = await Promise.all(QUIC_TRACE_URLS.map((u) => httpText(bust(u), 7e3)));
+  let reachable = false;
+  for (const r of rs) {
+    if (!r.ok || !r.text) continue;
+    reachable = true;
+    const m = r.text.match(/^http=(.+)$/m);
+    const proto = m ? m[1].trim().toLowerCase() : "";
+    if (proto.includes("h3") || proto.includes("http/3")) return { ok: true, reachable: true };
+  }
+  return { ok: false, reachable };
+}
+async function testServices(defs, cc) {
+  return Promise.all(defs.map(async (s) => {
+    const r = await httpText(bust(s.url), 9e3);
+    return { id: s.id, name: s.name, ok: r.ok, cc, policy: "" };
+  }));
+}
+async function readLocalNetwork() {
+  const out = { net: "\u672A\u77E5\u7F51\u7EDC", ip: "", iface: "", v6: false, vpn: false };
+  let list = [];
+  try {
+    if (!await $metrix.caniuse("metrics.net.interfaces")) return out;
+    list = await $metrix.system("metrics.net.interfaces");
+  } catch (_) {
+    return out;
+  }
+  if (!Array.isArray(list)) return out;
+  const rank = (name) => /^en0$/.test(name) ? 0 : /^en\d+$/.test(name) ? 1 : /^pdp_ip/.test(name) ? 2 : 100;
+  let best = null;
+  for (const item of list) {
+    const name = clean(item?.name);
+    const flags = Array.isArray(item?.flags) ? item.flags.map((x) => String(x).toLowerCase()) : [];
+    const up = !flags.length || flags.includes("up");
+    if (!up) continue;
+    for (const a of item?.addrs || []) {
+      const addr = clean(a?.addr ?? a).split("%")[0].split("/")[0];
+      if (!addr || addr.startsWith("127.") || addr === "::1") continue;
+      if (addr.includes(":")) {
+        if (!addr.toLowerCase().startsWith("fe80")) out.v6 = true;
+        continue;
+      }
+      if (/^utun/.test(name)) out.vpn = true;
+      const r = rank(name);
+      if (r < 100 && (!best || r < best.rank)) best = { rank: r, name, ip: addr };
+    }
+  }
+  if (best) {
+    out.ip = best.ip;
+    out.iface = best.name;
+    out.net = best.name === "en0" ? "WiFi" : "\u4EE5\u592A\u7F51";
+  } else if (out.vpn) out.net = "VPN";
+  return out;
+}
+async function hostOnline() {
+  try {
+    const s = await $metrix.system("network.status");
+    return typeof s?.online === "boolean" ? s.online : null;
+  } catch (_) {
+    return typeof navigator.onLine === "boolean" ? navigator.onLine : null;
+  }
+}
+var MODE_LABEL = { rule: "\u89C4\u5219\u5206\u6D41", proxy: "\u5168\u5C40\u4EE3\u7406", global: "\u5168\u5C40\u4EE3\u7406", direct: "\u5168\u90E8\u76F4\u8FDE" };
+var PROTOCOL_ALIASES = {
+  vmess: "VMess",
+  vless: "VLESS",
+  trojan: "Trojan",
+  "trojan-go": "Trojan",
+  hysteria2: "HY2",
+  hysteria: "HY2",
+  hy2: "HY2",
+  tuic: "TUIC",
+  ss2022: "SS",
+  shadowsocks: "SS",
+  snell: "Snell",
+  wireguard: "WireGuard",
+  anytls: "AnyTLS",
+  ssh: "SSH",
+  http: "HTTP",
+  https: "HTTPS",
+  socks5: "SOCKS5",
+  relay: "Relay",
+  direct: "\u76F4\u8FDE"
+};
+var NAME_PROTOCOL = [
+  ["vless", "VLESS"],
+  ["vmess", "VMess"],
+  ["trojan", "Trojan"],
+  ["hysteria2", "HY2"],
+  ["hysteria", "HY2"],
+  ["hy2", "HY2"],
+  ["tuic", "TUIC"],
+  ["ss2022", "SS"],
+  ["shadowsocks", "SS"],
+  ["anytls", "AnyTLS"],
+  ["snell", "Snell"],
+  ["wireguard", "WireGuard"],
+  ["ssh", "SSH"],
+  ["reality", "Reality"]
+];
+var PREFERRED_GROUPS = ["\u8282\u70B9\u9009\u62E9", "\u4EE3\u7406", "\u673A\u573A", "\u8282\u70B9", "\u624B\u52A8", "\u9009\u62E9", "Proxy", "\u4E3B\u7EBF", "\u4E3B", "Default"];
+var asStr = (v) => typeof v === "string" ? v.trim() : "";
+function normalizeProtocol(v) {
+  const text = String(v ?? "").toLowerCase().trim();
+  if (!text) return "";
+  if (PROTOCOL_ALIASES[text]) return PROTOCOL_ALIASES[text];
+  for (const k of Object.keys(PROTOCOL_ALIASES)) if (text.includes(k)) return PROTOCOL_ALIASES[k];
+  return "";
+}
+function protocolFromName(name) {
+  const text = String(name || "").toLowerCase();
+  for (const [k, label] of NAME_PROTOCOL) if (text.includes(k)) return label;
+  return "";
+}
+var keyOf = (name) => String(name || "").replace(/[\s\u200b-\u200f\uFEFF]+/g, "").replace(/[。．.、,，:：]+$/g, "").toLowerCase();
+function parsePolicyGroups(data) {
+  const groups = /* @__PURE__ */ new Map(), members = /* @__PURE__ */ new Map(), order = [];
+  if (!data || typeof data !== "object") return { groups, members, order };
+  const pairs = Array.isArray(data) ? data.map((item) => [asStr(item?.name ?? item?.group), item]) : Object.keys(data).map((k) => [k, data[k]]);
+  for (const [key, raw] of pairs) {
+    if (!key) continue;
+    order.push(key);
+    const list = Array.isArray(raw) ? raw : [raw];
+    const self = list[0];
+    if (!self || typeof self !== "object") continue;
+    const name = asStr(self.name) || asStr(self.selected) || asStr(self.policy);
+    groups.set(key, { isGroup: !!name && name !== key, selected: name || key, type: asStr(self.typeDescription) || asStr(self.type) || asStr(self.protocol) });
+    for (const item of list) {
+      const memberName = asStr(item?.name);
+      if (!memberName || memberName === key || members.has(memberName)) continue;
+      members.set(memberName, { type: asStr(item.typeDescription) || asStr(item.type) || "", group: key });
+    }
+  }
+  return { groups, members, order };
+}
+function lookupMember(members, node) {
+  const exact = members.get(node);
+  if (exact) return exact;
+  const wanted = keyOf(node);
+  for (const [name, m] of members) if (keyOf(name) === wanted) return m;
+  return null;
+}
+function resolveNode(groups, start) {
+  let current = start, group = "";
+  const visited = /* @__PURE__ */ new Set();
+  for (let hop = 0; hop < 6; hop += 1) {
+    const e2 = groups.get(current);
+    if (!e2) return { node: "", type: "", group };
+    if (!e2.isGroup) return { node: current, type: e2.type, group };
+    if (!group) group = current;
+    const next = e2.selected;
+    if (!next || visited.has(next)) break;
+    visited.add(next);
+    current = next;
+  }
+  const e = groups.get(current);
+  return !e || e.isGroup ? { node: "", type: "", group } : { node: current, type: e.type, group };
+}
+async function readSurgeState(apiBase, key) {
+  if (!key || !apiBase) return { info: null, error: "" };
+  const q = `x-key=${encodeURIComponent(key)}`;
+  const [outbound, groupsRes, recentRes] = await Promise.all([
+    httpJson(`${apiBase}/v1/outbound?${q}`, 2500),
+    httpJson(`${apiBase}/v1/policy_groups?${q}`, 2500),
+    httpJson(`${apiBase}/v1/requests/recent?${q}`, 3e3)
+  ]);
+  if (outbound.status === 401 || groupsRes.status === 401) return { info: null, error: "x-key \u65E0\u6548" };
+  if (!outbound.ok && !groupsRes.ok) return { info: null, error: "\u8FDE\u4E0D\u4E0A Surge HTTP API" };
+  const modeRaw = asStr(outbound.data?.mode);
+  const mode = MODE_LABEL[modeRaw] || modeRaw || "\u89C4\u5219\u5206\u6D41";
+  if (modeRaw === "direct") return { info: { mode, policy: "", node: "\u76F4\u8FDE\u51FA\u53E3", protocol: "" }, error: "" };
+  const { groups, members, order } = parsePolicyGroups(groupsRes.data);
+  if (!groups.size && !members.size) return { info: null, error: "\u6CA1\u6709\u8BFB\u5230\u7B56\u7565\u7EC4" };
+  const recent = Array.isArray(recentRes.data) ? recentRes.data : recentRes.data?.requests;
+  const counter = /* @__PURE__ */ new Map();
+  for (const item of Array.isArray(recent) ? recent : []) {
+    const name = asStr(item?.policyName);
+    if (!name || /^(DIRECT|REJECT|REJECT-TINYGIF|OUTBOUND)/i.test(name)) continue;
+    counter.set(name, (counter.get(name) || 0) + 1);
+  }
+  const busiest = Array.from(counter.entries()).sort((a, b) => b[1] - a[1])[0];
+  if (busiest) {
+    const member = lookupMember(members, busiest[0]);
+    return { info: { mode, policy: member?.group || "", node: busiest[0], protocol: normalizeProtocol(member?.type) || protocolFromName(busiest[0]) }, error: "" };
+  }
+  const starts = [];
+  const refCount = /* @__PURE__ */ new Map();
+  for (const e of groups.values()) if (e.isGroup) refCount.set(e.selected, (refCount.get(e.selected) || 0) + 1);
+  Array.from(refCount.entries()).sort((a, b) => b[1] - a[1]).forEach(([n]) => {
+    if (!starts.includes(n)) starts.push(n);
+  });
+  order.filter((n) => groups.get(n)?.isGroup).map((n, i) => ({ n, s: PREFERRED_GROUPS.findIndex((g) => n.toLowerCase().includes(g.toLowerCase())) })).map((x) => ({ ...x, s: x.s >= 0 ? 100 - x.s : 40 })).sort((a, b) => b.s - a.s).forEach((x) => {
+    if (!starts.includes(x.n)) starts.push(x.n);
+  });
+  for (const start of starts) {
+    const r = resolveNode(groups, start);
+    if (!r.node) continue;
+    const member = lookupMember(members, r.node);
+    return { info: { mode, policy: r.group || start, node: r.node, protocol: normalizeProtocol(r.type || member?.type) || protocolFromName(r.node) }, error: "" };
+  }
+  return { info: null, error: "\u6CA1\u627E\u5230\u5F53\u524D\u8282\u70B9" };
+}
+async function fetchRemoteSnapshot(url) {
+  if (!url) return null;
+  const r = await httpJson(url, 6e3);
+  const d = r.data;
+  if (!d || typeof d !== "object" || !d.exit || !d.local || typeof d.ts !== "number") return null;
+  return {
+    v: 1,
+    ts: Number(d.ts),
+    src: d.src === "surge" ? "surge" : "self",
+    masked: d.masked === true,
+    exit: d.exit,
+    local: d.local,
+    lat: { proxy: Number(d?.lat?.proxy) || 0, local: Number(d?.lat?.local) || 0 },
+    quic: { ok: d?.quic?.ok === true, reachable: d?.quic?.reachable === true },
+    media: Array.isArray(d.media) ? d.media : [],
+    ai: Array.isArray(d.ai) ? d.ai : [],
+    surge: d.surge,
+    cost: Number(d.cost) || 0
+  };
+}
+
+// src/kit.js
+import htm from "https://esm.sh/htm";
+import { icons } from "https://esm.sh/lucide";
+import pLimit2 from "https://esm.sh/p-limit";
+var h = (type, props, ...children) => {
+  const kids = children.flat(8).filter((c2) => c2 !== null && c2 !== void 0 && c2 !== false).map((c2) => typeof c2 === "string" || typeof c2 === "number" ? String(c2) : c2);
+  const node = { type, props: props || {} };
+  if (kids.length) node.children = kids;
+  return node;
+};
+var html = htm.bind(h);
+var el = h;
+var TX = (text, props) => ({ type: "Text", props: { text: String(text ?? ""), ...props } });
+var pascal = (name) => String(name).split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+var lucide = (name) => {
+  const node = icons[name] || icons[pascal(name)];
+  if (!node) return "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")} />`).join("")}</svg>`;
+};
+var ICONIFY_API = "https://api.iconify.design";
+var SVG_CACHE_KEY = "net.iconify.v1";
+var fetchLimit = pLimit2(4);
+function loadSvgCache() {
+  try {
+    const raw = globalThis.localStorage && globalThis.localStorage.getItem(SVG_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+function saveSvgCache() {
+  try {
+    globalThis.localStorage && globalThis.localStorage.setItem(SVG_CACHE_KEY, JSON.stringify(state.iconify));
+  } catch {
+  }
+}
+async function preloadIcons(names) {
+  const missing = names.filter((n) => n && !state.iconify[n]);
+  if (!missing.length) return;
+  const groups = {};
+  for (const n of missing) {
+    const [prefix, name] = n.split(":");
+    (groups[prefix] = groups[prefix] || []).push(name);
+  }
+  await Promise.all(Object.keys(groups).map((prefix) => fetchLimit(async () => {
+    try {
+      const res = await fetch(`${ICONIFY_API}/${prefix}.json?icons=${groups[prefix].join(",")}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const w = data.width || 24, h3 = data.height || 24;
+      for (const [name, icon] of Object.entries(data.icons || {})) {
+        const vw = icon.width || w, vh = icon.height || h3;
+        state.iconify[`${prefix}:${name}`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}">${icon.body}</svg>`;
+      }
+    } catch {
+    }
+  })));
+  saveSvgCache();
+}
+var Icon = (name, size, color, extra) => html`<Icon svg=${lucide(name)} width=${size} height=${size} fontSize=${size} textColor=${color} shrink=${0} ...${extra || {}} />`;
+var remoteSvg = (name) => state.iconify && state.iconify[name] || "";
+var Remote = (name, width, height, extra) => {
+  const svg = remoteSvg(name);
+  if (!svg) return html`<Box width=${width} height=${height} shrink=${0} />`;
+  return html`<Image src=${"data:image/svg+xml," + encodeURIComponent(svg)} width=${width} height=${height} shrink=${0} ...${extra || {}} />`;
+};
+var C = () => palette(state.isDark);
+var scoreColor = (n) => {
+  const c2 = C();
+  return n >= SCORE_GOOD ? c2.green : n >= SCORE_WARN ? c2.amber : c2.red;
+};
+var riskColor = (r) => {
+  const c2 = C();
+  return r === "\u4F4E\u98CE\u9669" ? c2.green : r === "\u4E2D\u98CE\u9669" ? c2.amber : r === "\u9AD8\u98CE\u9669" ? c2.red : c2.dim;
+};
+var latencyColor = (ms) => {
+  const c2 = C();
+  return !ms ? c2.red : ms <= LAT_GOOD ? c2.green : ms <= LAT_WARN ? c2.amber : c2.red;
+};
+
+// src/icon.js
+var BRAND = {
+  netflix: { icon: "selfhst:netflix" },
+  disney: { icon: "selfhst:disney-plus", tile: "#FFFFFF" },
+  spotify: { icon: "selfhst:spotify" },
+  tiktok: { icon: "selfhst:tiktok" },
+  youtube: { icon: "selfhst:youtube" },
+  prime: { icon: "selfhst:amazon-prime-video" },
+  chatgpt: { icon: "selfhst:chatgpt" },
+  claude: { icon: "selfhst:claude" },
+  gemini: { icon: "selfhst:google-gemini" },
+  deepseek: { icon: "selfhst:deepseek" },
+  grok: { icon: "selfhst:grok", tile: "#FFFFFF" },
+  perplexity: { icon: "selfhst:perplexity-ai" }
+};
+var BRAND_IDS = Object.keys(BRAND);
+var brandOf = (id) => BRAND[id] && BRAND[id].icon || "lucide:circle-help";
+var brandTile = (id) => BRAND[id] && BRAND[id].tile || null;
+var NET_ICON = "data:image/svg+xml," + encodeURIComponent(lucide("radar"));
+
+// src/state.js
+var state = {
+  snap: null,
+  // 最近一次诊断快照（失败时保留旧数据）
+  surge: null,
+  // Surge HTTP API 读到的 { mode, policy, node, protocol }
+  surgeError: "",
+  // Surge 读取失败原因（不影响主流程）
+  error: "",
+  // 最近一次诊断错误
+  lastLoadedAt: 0,
+  // 最近一次成功时间戳
+  inputs: {},
+  // 最近一次 scheduled 拿到的 inputs（render 可能没有 env）
+  isDark: (() => {
+    try {
+      return !!(globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch {
+      return false;
+    }
+  })(),
+  // 宿主主题（决定色板）；首帧先用系统外观，theme.isDark 读到后覆盖
+  online: null,
+  // 宿主网络状态 {online}
+  refreshing: false,
+  masked: false,
+  // 出口 IP 是否打码显示（localStorage 持久化，默认取 inputs.maskIP）
+  iconify: {}
+  // Iconify 远程 SVG 缓存（系统小组件用，localStorage 持久化）
+};
+state.iconify = loadSvgCache();
+var CACHE_KEY = "net.snapshot.v1";
+function loadCache() {
+  try {
+    const raw = globalThis.localStorage && globalThis.localStorage.getItem(CACHE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && saved.snap && saved.snap.exit && saved.snap.ts) {
+      state.snap = saved.snap;
+      state.surge = saved.surge || null;
+      state.lastLoadedAt = Number(saved.at) || saved.snap.ts;
+    }
+  } catch {
+  }
+}
+loadCache();
+var MASK_KEY = "net.masked.v1";
+try {
+  const saved = globalThis.localStorage && globalThis.localStorage.getItem(MASK_KEY);
+  if (saved !== null) state.masked = saved === "1";
+} catch {
+}
+function isMasked(env) {
+  const inputs = env && env.inputs || state.inputs || {};
+  return state.masked || inputs.maskIP === true;
+}
+function toggleMask() {
+  const inputs = state.inputs || {};
+  state.masked = !(state.masked || inputs.maskIP === true);
+  try {
+    globalThis.localStorage && globalThis.localStorage.setItem(MASK_KEY, state.masked ? "1" : "0");
+  } catch {
+  }
+  $metrix.invalidate();
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+    $metrix.toast(t("\u5DF2\u590D\u5236"));
+  } catch (e) {
+    $metrix.toast(t("\u590D\u5236\u5931\u8D25") + String(e && e.message || e));
+  }
+}
+function saveCache() {
+  try {
+    globalThis.localStorage && globalThis.localStorage.setItem(CACHE_KEY, JSON.stringify({ snap: state.snap, surge: state.surge, at: state.lastLoadedAt }));
+  } catch {
+  }
+}
+async function readTheme(pref) {
+  if (pref === "dark") return true;
+  if (pref === "light") return false;
+  try {
+    if (await $metrix.caniuse("theme.isDark")) return await $metrix.system("theme.isDark") === true;
+  } catch {
+  }
+  try {
+    return !!globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
+  } catch {
+    return false;
+  }
+}
+async function readLocale() {
+  try {
+    if (await $metrix.caniuse("app.locale")) return String(await $metrix.system("app.locale") || "");
+  } catch {
+  }
+  return "";
+}
+async function diagnose() {
+  const startedAt = Date.now();
+  const [exit, localExit, proxyLat, localLat, quic, localNet] = await Promise.all([
+    collectExit(),
+    collectLocalExit(),
+    measureLatency(GLOBAL_LATENCY_URLS),
+    measureLatency(MAINLAND_LATENCY_URLS),
+    detectQuic(),
+    readLocalNetwork()
+  ]);
+  const [media, ai] = await Promise.all([testServices(MEDIA_SERVICES, exit.cc), testServices(AI_SERVICES, exit.cc)]);
+  const local = {
+    net: localNet.net,
+    ip: localNet.ip,
+    pubIp: localExit.ip,
+    gw: "",
+    dns: "",
+    area: localExit.area,
+    carrier: localExit.carrier,
+    nat: detectNAT(localNet.ip, exit.ip),
+    vpn: localNet.vpn,
+    v6: localNet.v6
+  };
+  return {
+    v: 1,
+    ts: Date.now(),
+    src: "self",
+    masked: false,
+    exit,
+    local,
+    lat: { proxy: proxyLat, local: localLat },
+    quic,
+    media,
+    ai,
+    cost: Date.now() - startedAt
+  };
+}
+async function load(env) {
+  const inputs = env && env.inputs || state.inputs || {};
+  state.inputs = inputs;
+  const [isDark, online, locale] = await Promise.all([readTheme(inputs.theme), hostOnline(), readLocale()]);
+  state.isDark = isDark;
+  state.online = online;
+  if (locale) setLang(locale);
+  let snap = null;
+  if (inputs.snapshotUrl) {
+    try {
+      snap = await fetchRemoteSnapshot(String(inputs.snapshotUrl).trim());
+    } catch {
+      snap = null;
+    }
+  }
+  if (!snap) snap = await diagnose();
+  state.snap = snap;
+  state.surge = null;
+  state.surgeError = "";
+  const key = inputs.surgeKey ? String(inputs.surgeKey).trim() : "";
+  if (key) {
+    try {
+      const r = await readSurgeState(String(inputs.surgeApi || "http://127.0.0.1:6171").trim().replace(/\/+$/, ""), key);
+      state.surge = r.info;
+      state.surgeError = r.error;
+    } catch (e) {
+      state.surgeError = String(e && e.message || e);
+    }
+    if (state.surge) snap.surge = state.surge;
+  }
+  state.lastLoadedAt = Date.now();
+  state.error = "";
+  saveCache();
+  const flags = [snap.exit.cc, "CN"].map((cc) => flagIcon(cc)).filter(Boolean);
+  await preloadIcons([...BRAND_IDS.map(brandOf), ...flags]);
+}
+var inflight = null;
+var loading = () => !!inflight;
+function refresh(env) {
+  if (inflight) return inflight;
+  state.refreshing = true;
+  $metrix.invalidate();
+  inflight = load(env).catch((e) => {
+    state.error = String(e && e.message || e);
+  }).finally(() => {
+    inflight = null;
+    state.refreshing = false;
+    $metrix.invalidate();
+  });
+  return inflight;
+}
+var launchRefresh = () => {
+  void refresh();
+};
+var isStale = () => !state.snap || Date.now() - state.lastLoadedAt > REFRESH_MS;
+var themePending = false;
+function syncTheme(env) {
+  if (themePending) return;
+  themePending = true;
+  const inputs = env && env.inputs || state.inputs || {};
+  readTheme(inputs.theme).then((dark) => {
+    state.isDark = dark;
+  }).catch(() => {
+  }).finally(() => {
+    themePending = false;
+    $metrix.invalidate();
+  });
+}
+function phase() {
+  if (state.snap) return "ready";
+  return state.error ? "problem" : "loading";
+}
+
+// src/ui.js
+var P = {
+  window: ["#FAFAFC", "#2F2F36"],
+  card: ["#FFFFFF", "#35353A"],
+  line: ["#3C3C4329", "#FFFFFF12"],
+  text: ["#1C1C1E", "#F5F5F7"],
+  sub: ["#5D5D66", "#A6A6AE"],
+  dim: ["#82828A", "#7B7B84"],
+  green: ["#16803C", "#32D74B"],
+  amber: ["#A15C00", "#FF9F0A"],
+  red: ["#D72638", "#FF453A"],
+  blue: ["#0066CC", "#0A84FF"],
+  purple: ["#7C3AED", "#BF5AF2"],
+  teal: ["#007E8A", "#40CBE0"],
+  subtle: ["#3C3C4312", "#FFFFFF14"],
+  blueTint: ["#0066CC1A", "#0A84FF29"],
+  greenTint: ["#16803C1A", "#32D74B29"],
+  redTint: ["#D7263A1A", "#FF453A29"],
+  ringTrack: ["#3C3C4329", "#FFFFFF24"],
+  footer: ["#3C3C430A", "#00000029"]
+};
+var c = (name) => P[name][state.isDark ? 1 : 0];
+var Tag = (text, color, bg) => html`
+  <Box padding=${[2, 6]} radius=${5} background=${bg || c("subtle")} shrink=${0}>
+    ${TX(text, { fontSize: 9, fontWeight: 600, singleLine: true, textColor: color || c("sub") })}
+  </Box>`;
+var card = (children) => html`<Box background=${c("card")} border=${[1, c("line")]} radius=${12} padding=${12} gap=${6} grow=${1} basis=${0} minWidth=${0}>${children}</Box>`;
+var cardTitle = (icon, color, text, tag, tagColor, tagBg) => html`
+  <Row gap=${5} alignItems="center" fillWidth>
+    ${Icon(icon, 11, color)}
+    ${TX(text, { fontSize: 12, fontWeight: 600, singleLine: true })}
+    <Spacer />
+    ${Tag(tag, tagColor, tagBg)}
+  </Row>`;
+var Mini = (label, value, color) => html`
+  <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+    ${TX(label, { fontSize: 9, textColor: c("dim"), singleLine: true })}
+    ${TX(value, { fontSize: 10.5, fontWeight: 600, singleLine: true, textColor: color || c("text") })}
+  </Column>`;
+var Flag = (name, w = 13, h3 = 10) => html`<Box border=${[1, c("line")]} radius=${2} shrink=${0}>${Remote(name, w, h3)}</Box>`;
+var Copyable = (text, props) => TX(text, {
+  fontSize: 10.5,
+  fontWeight: 600,
+  fontFeatures: "tnum",
+  singleLine: true,
+  textColor: c("text"),
+  padding: [1, 4],
+  margin: [-1, -4],
+  radius: 4,
+  cursor: "pointer",
+  tooltip: t("\u70B9\u51FB\u590D\u5236"),
+  hover: { background: c("subtle") },
+  onClick: () => {
+    void copyText(text);
+  },
+  ...props
+});
+function Header() {
+  const mode = state.surge && state.surge.mode || t("\u9ED8\u8BA4\u89C4\u5219");
+  return html`
+    <Column fillWidth shrink=${0}>
+      <Row gap=${10} alignItems="center" fillWidth padding=${[16, PAD, 14, PAD]}>
+        ${Icon("activity", 20, c("blue"))}
+        <Column gap=${3}>
+          <Row gap=${6} alignItems="center">
+            ${TX(t("\u6807\u9898"), { fontSize: 16, fontWeight: 700, singleLine: true })}
+            ${Tag("PRO", c("blue"), c("blueTint"))}
+          </Row>
+          ${TX(t("\u6258\u76D8\u526F\u6807\u9898"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
+        </Column>
+        <Spacer />
+        <Row gap=${8} alignItems="center">
+          ${Icon("crosshair", 11, c("dim"))}
+          <Column gap=${1}>
+            ${TX(t("\u5F53\u524D\u7B56\u7565"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
+            ${TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 100 })}
+          </Column>
+        </Row>
+      </Row>
+      <Box height=${1} background=${c("line")} fillWidth />
+    </Column>`;
+}
+var netLabel = (net) => ({ WiFi: t("WiFi"), \u4EE5\u592A\u7F51: t("\u4EE5\u592A\u7F51"), \u8702\u7A9D\u7F51\u7EDC: t("\u8702\u7A9D\u7F51\u7EDC"), VPN: t("VPN"), \u5176\u4ED6\u7F51\u7EDC: t("\u5176\u4ED6\u7F51\u7EDC") })[net] || t("\u672A\u77E5\u7F51\u7EDC");
+function LocalCard() {
+  const s = state.snap, L = s.local, e = s.exit;
+  const connected = !!(L.ip || L.pubIp || e.ip);
+  const carrier = /^[\w.-]+\.[a-z]{2,}$/i.test(L.carrier || "") ? "" : L.carrier;
+  const flag = /中国/.test(L.area || "") ? flagIcon("CN") : "";
+  return card(html`
+    ${cardTitle("wifi", c("blue"), t("\u672C\u5730\u7F51\u7EDC"), connected ? t("\u5DF2\u8FDE\u63A5") : t("\u79BB\u7EBF"), connected ? c("green") : c("red"), connected ? c("greenTint") : c("redTint"))}
+    <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
+      ${Icon(L.vpn ? "waypoints" : "wifi", 18, c("blue"))}
+      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+        ${TX(carrier || netLabel(L.net), { fontSize: 13, fontWeight: 600, singleLine: true })}
+        <Row gap=${4} alignItems="center">
+          ${flag ? Flag(flag) : null}
+          ${TX(shortArea(L.area), { fontSize: 9, textColor: c("sub"), singleLine: true })}
+        </Row>
+      </Column>
+    </Row>
+    <Row gap=${8} fillWidth>
+      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+        ${TX(t("\u5185\u7F51IP"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
+        ${L.ip ? Copyable(L.ip) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
+      </Column>
+      ${Mini(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + "ms" : t("\u8D85\u65F6"), latencyColor(s.lat.local))}
+    </Row>
+    <Row gap=${8} fillWidth>
+      ${Mini(t("IPv4/IPv6"), `${L.ip ? "\u2713" : "\u2715"} / ${L.v6 ? "\u2713" : "\u2715"}`, L.v6 ? c("green") : c("sub"))}
+      ${Mini(t("DNS"), t("\u7CFB\u7EDF"))}
+    </Row>`);
+}
+function ProxyCard(env) {
+  const s = state.snap, e = s.exit, L = s.local;
+  const ok = !!e.ip;
+  const score = Math.max(0, Math.min(100, e.purity || 0));
+  const node = prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B");
+  const flag = flagIcon(e.cc || e.country);
+  const protocol = state.surge && state.surge.protocol || "";
+  const col = scoreColor(score), p = score / 100;
+  const masked = isMasked(env);
+  const ip = e.ip ? masked ? maskIP(e.ip) : e.ip : "";
+  const ring = html`
+    <Box width=${44} height=${44} radius=${9999} center shrink=${0}
+         conicGradient=${{ stops: [{ color: col, at: 0 }, { color: col, at: p }, { color: c("ringTrack"), at: p }, { color: c("ringTrack"), at: 1 }] }}>
+      <Box width=${34} height=${34} radius=${9999} center background=${c("card")}>
+        <Column gap=${0} center>
+          ${TX(String(score), { fontSize: 13, fontWeight: 700, singleLine: true, textColor: col })}
+          ${TX(t("\u7EAF\u51C0"), { fontSize: 7, textColor: c("dim"), singleLine: true })}
+        </Column>
+      </Box>
+    </Box>`;
+  return card(html`
+    ${cardTitle("waypoints", c("purple"), t("\u5F53\u524D\u4EE3\u7406"), ok ? t("\u8FDE\u63A5\u6B63\u5E38") : t("\u65E0\u51FA\u53E3"), ok ? c("green") : c("red"), ok ? c("greenTint") : c("redTint"))}
+    <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
+      ${Icon("waypoints", 18, c("purple"))}
+      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+        <Row gap=${4} alignItems="center">
+          ${flag ? Flag(flag) : null}
+          ${TX(node, { fontSize: 13, fontWeight: 600, singleLine: true })}
+        </Row>
+        ${TX(shortIsp(e.isp), { fontSize: 9, textColor: c("sub"), singleLine: true })}
+      </Column>
+      <Spacer />
+      ${ring}
+    </Row>
+    <Row gap=${8} fillWidth>
+      ${Mini(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + "ms" : t("\u8D85\u65F6"), latencyColor(s.lat.proxy))}
+      ${Mini("NAT", L.nat ? t(L.nat) : "\u2014", L.nat === "Open" ? c("green") : c("amber"))}
+    </Row>
+    <Row gap=${8} fillWidth>
+      ${Mini(t("UDP/QUIC"), s.quic.ok ? "\u2713 / \u2713" : "\u2715 / \u2715", s.quic.ok ? c("green") : c("amber"))}
+      ${Mini(t("\u534F\u8BAE"), protocol ? protocol.slice(0, 8) : "\u2014", protocol ? c("teal") : c("dim"))}
+    </Row>
+    <Row gap=${6} alignItems="center" fillWidth padding=${[4, 0, 0, 0]}>
+      ${TX(t("IP"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
+      ${ip ? Copyable(ip) : TX("\u2014", { fontSize: 10.5, fontWeight: 600, textColor: c("dim") })}
+      <Spacer />
+      ${ip ? TX(masked ? t("\u663E\u793A") : t("\u9690\u85CF"), {
+    fontSize: 9,
+    textColor: c("dim"),
+    singleLine: true,
+    cursor: "pointer",
+    shrink: 0,
+    padding: [1, 4],
+    margin: [-1, -4],
+    radius: 4,
+    hover: { background: c("subtle"), textColor: c("text") },
+    onClick: toggleMask
+  }) : null}
+    </Row>`);
+}
+var ServiceItem = (svc) => {
+  const color = svc.ok ? c("green") : c("red");
+  const tile = brandTile(svc.id);
+  return html`
+    <Row gap=${8} alignItems="center" grow=${1} basis=${0} minWidth=${0}>
+      <Column width=${tile ? 22 : 16} height=${tile ? 22 : 16} center shrink=${0} radius=${tile ? 4 : 0} background=${tile || c("card")}>
+        ${Remote(brandOf(svc.id), 16, 16, { key: "brand-" + svc.id })}
+      </Column>
+      <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+        ${TX(svc.name, { fontSize: 12, fontWeight: 600, singleLine: true })}
+        <Row gap=${3} alignItems="center">
+          ${TX(svc.ok ? "\u2713" : "\u2715", { fontSize: 9, fontWeight: 700, textColor: color })}
+          ${TX(`${svc.cc || "--"} ${svc.ok ? t("\u53EF\u7528") : t("\u5931\u8D25")}`, { fontSize: 9, textColor: svc.ok ? c("sub") : color, singleLine: true })}
+        </Row>
+      </Column>
+    </Row>`;
+};
+var ServiceCard = (title, icon, color, items) => {
+  const rows = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  const okCount = items.filter((i) => i.ok).length;
+  return card(html`
+    ${cardTitle(icon, color, title, `${okCount}/${items.length}`, okCount === items.length ? c("green") : c("amber"))}
+    <Column gap=${6} fillWidth padding=${[8, 0, 4, 0]}>
+      ${rows.map((row, i) => html`<Row key=${"r" + i} gap=${10} fillWidth height=${36}>${row.map(ServiceItem)}</Row>`)}
+    </Column>`);
+};
+var FooterCell = (icon, color, label, value, valueColor) => html`
+  <Row gap=${7} alignItems="center" grow=${1} basis=${0} minWidth=${0}>
+    ${Icon(icon, 12, color)}
+    <Column gap=${2} grow=${1} basis=${0} minWidth=${0}>
+      ${TX(label, { fontSize: 9, textColor: c("dim"), singleLine: true })}
+      ${TX(value, { fontSize: 10.5, fontWeight: 600, singleLine: true, textColor: valueColor || c("text") })}
+    </Column>
+  </Row>`;
+function Footer() {
+  const e = state.snap.exit;
+  const kindKey = { "\u4F4F\u5B85 IP": "\u4F4F\u5B85IP", "\u5546\u4E1A\u673A\u623F": "\u5546\u4E1A\u673A\u623F", "\u79FB\u52A8\u7F51\u7EDC": "\u79FB\u52A8\u7F51\u7EDC" }[e.kind] || "\u672A\u77E5";
+  return html`
+    <Row gap=${12} padding=${[12, PAD]} fillWidth background=${c("footer")}>
+      ${FooterCell("server", c("blue"), t("ISP/\u5382\u5546"), shortIsp(e.isp || e.org))}
+      ${FooterCell("building-2", c("amber"), t("\u5C5E\u6027\u7C7B\u578B"), t(kindKey))}
+      ${FooterCell("shield-check", scoreColor(e.purity), t("\u7EAF\u51C0\u8BC4\u5206"), t("\u8BC4\u5206\u503C", e.purity))}
+      ${FooterCell("shield-alert", riskColor(e.risk), t("\u98CE\u9669\u7B49\u7EA7"), e.risk ? t(e.risk) : t("\u672A\u77E5"), riskColor(e.risk))}
+    </Row>`;
+}
+function Problem() {
+  return html`
+    <Column gap=${10} center padding=${[40, 24]} fillWidth>
+      ${Icon("triangle-alert", 24, c("red"))}
+      ${TX(t("\u52A0\u8F7D\u5931\u8D25"), { fontSize: 14, fontWeight: 600 })}
+      ${TX(state.error, { fontSize: 11, textColor: c("sub"), textAlign: "center", maxWidth: 420 })}
+      <Button onClick=${launchRefresh}>${t("\u91CD\u8BD5")}</Button>
+    </Column>`;
+}
+function Loading() {
+  return html`<Column gap=${10} center padding=${[80, 24]} fillWidth><Spinner />${TX(t("\u52A0\u8F7D\u4E2D"), { fontSize: 12, textColor: c("sub") })}</Column>`;
+}
+function Body(env) {
+  const p = phase();
+  if (p === "problem") return Problem();
+  if (p === "loading") return html`<Column gap=${0} fillWidth>${Header()}${Loading()}</Column>`;
+  return html`
+    <Column gap=${0} fillWidth>
+      ${Header()}
+      ${state.error ? html`
+        <Row gap=${6} padding=${[8, PAD, 0, PAD]} fillWidth alignItems="center">
+          ${Icon("triangle-alert", 11, c("red"))}
+          ${TX(t("\u4E0A\u6B21\u5931\u8D25"), { fontSize: 10, textColor: c("sub"), grow: 1 })}
+          <Button onClick=${launchRefresh} padding=${[2, 8]} fontSize=${10}>${t("\u91CD\u8BD5")}</Button>
+        </Row>` : null}
+      <Column gap=${11} padding=${[13, PAD]} fillWidth shrink=${0}>
+        <Row gap=${10} fillWidth alignItems="stretch">${LocalCard()}${ProxyCard(env)}</Row>
+        <Row gap=${10} fillWidth alignItems="stretch">
+          ${ServiceCard(t("\u6D41\u5A92\u4F53\u89E3\u9501"), "monitor-play", c("blue"), state.snap.media)}
+          ${ServiceCard(t("AI\u89E3\u9501\u68C0\u6D4B"), "sparkles", c("purple"), state.snap.ai)}
+        </Row>
+      </Column>
+      <Box height=${1} background=${c("line")} fillWidth />
+      ${Footer()}
+    </Column>`;
+}
+function panelTree(env) {
+  return html`<Column width=${W} fontSize=${12} textColor=${c("text")} background=${c("window")} shortcuts=${{ "CmdOrCtrl+R": launchRefresh }}>${Body(env)}</Column>`;
+}
+function trayTree() {
+  const s = state.snap, e = s && s.exit;
+  const title = e && (e.cc || e.purity) ? `${e.cc || "--"} ${e.purity}` : state.error ? "!" : "\u2026";
+  const tip = e ? `${TITLE} \xB7 ${e.cc || ""} ${e.city || e.country} \xB7 ${t("\u5EF6\u8FDF")} ${s.lat.proxy || t("\u8D85\u65F6")} \xB7 ${t("\u5A92\u4F53")} ${s.media.filter((i) => i.ok).length}/${s.media.length} \xB7 ${t("AI")} ${s.ai.filter((i) => i.ok).length}/${s.ai.length}` : TITLE;
+  const tray = { icon: NET_ICON, iconTemplate: true, title, tooltip: tip, menu: [{ label: t("\u5237\u65B0\u6309\u94AE"), onClick: launchRefresh }] };
+  if (!state.snap && state.error) tray.error = state.error;
+  return tray;
+}
+
+// src/time.js
+import dayjs from "https://esm.sh/dayjs";
+import "https://esm.sh/dayjs/locale/zh-cn";
+var localeOf = () => LANG() === "zh" ? "zh-cn" : "en";
+var clockLabel = (ts) => dayjs(ts || Date.now()).locale(localeOf()).format("HH:mm");
+
+// src/widget.js
+var h2 = (type, props, ...children) => {
+  const kids = children.flat(8).filter((c2) => c2 !== null && c2 !== void 0 && c2 !== false).map((c2) => typeof c2 === "string" || typeof c2 === "number" ? String(c2) : c2);
+  const node = { type, props: props || {} };
+  if (kids.length) node.children = kids;
+  return node;
+};
+var ICON = { radar: lucide("radar") };
+var imgSrc = (name) => {
+  const svg = remoteSvg(name);
+  return svg ? "data:image/svg+xml," + encodeURIComponent(svg) : null;
+};
+var Img = (name, w, ht) => {
+  const src = imgSrc(name);
+  return src ? h2("Image", { src, width: w, height: ht }) : h2("Box", { width: w, height: ht });
+};
+var TX2 = (text, props) => ({ type: "Text", props: { text: String(text ?? ""), maxLines: 1, ...props } });
+var toneOfScore = (n) => n >= SCORE_GOOD ? "success" : n >= SCORE_WARN ? "warning" : "error";
+var toneOfRisk = (r) => r === "\u4F4E\u98CE\u9669" ? "success" : r === "\u4E2D\u98CE\u9669" ? "warning" : r === "\u9AD8\u98CE\u9669" ? "error" : "secondary";
+var toneOfLat = (ms) => !ms ? "error" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "error";
+function snapshot() {
+  const s = state.snap;
+  if (!s) {
+    return {
+      empty: true,
+      body: h2(
+        "Column",
+        { gap: 8, padding: 12 },
+        TX2(TITLE, { fontSize: 12, fontWeight: 600 }),
+        TX2(state.error ? t("\u52A0\u8F7D\u5931\u8D25") : t("\u52A0\u8F7D\u4E2D"), { fontSize: 11, color: "secondary" })
+      )
+    };
+  }
+  const e = s.exit;
+  const masked = state.inputs.maskIP || s.masked;
+  return {
+    empty: false,
+    s,
+    e,
+    node: prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B"),
+    place: [e.country || e.region, e.city].filter(Boolean).join(" \xB7 ") || t("\u672A\u8BC6\u522B"),
+    flag: flagIcon(e.cc || e.country),
+    ip: masked ? maskIP(e.ip) : e.ip,
+    mediaOk: s.media.filter((i) => i.ok).length,
+    aiOk: s.ai.filter((i) => i.ok).length
+  };
+}
+function header(trailing) {
+  return h2(
+    "Row",
+    { gap: 6, alignItems: "center" },
+    h2("Icon", { svg: ICON.radar, size: 14, textColor: "primary" }),
+    TX2(t("\u7F51\u7EDC\u96F7\u8FBE"), { fontSize: 11, fontWeight: 600 }),
+    h2("Spacer"),
+    trailing
+  );
+}
+var metric = (label, value, color) => h2(
+  "Column",
+  { gap: 3, alignItems: "start" },
+  TX2(label, { fontSize: 9, color: "secondary" }),
+  TX2(value, { fontSize: 14, fontWeight: 700, color })
+);
+function metricsRow(v) {
+  const s = v.s;
+  return h2(
+    "Row",
+    { gap: 10, alignItems: "center" },
+    metric(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + "ms" : t("\u8D85\u65F6"), toneOfLat(s.lat.proxy)),
+    h2("Spacer"),
+    metric(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + "ms" : t("\u8D85\u65F6"), toneOfLat(s.lat.local)),
+    h2("Spacer"),
+    metric(t("QUIC"), s.quic.ok ? "\u2713" : "\u2715", s.quic.ok ? "success" : "error")
+  );
+}
+function serviceList(title, items, okKey) {
+  return h2(
+    "Column",
+    { gap: 6, alignItems: "start" },
+    TX2(`${title} ${items.filter((i) => i.ok).length}/${items.length}`, { fontSize: 10, fontWeight: 600, color: "secondary" }),
+    items.map((svc) => {
+      return h2(
+        "Row",
+        { key: svc.id, gap: 6, alignItems: "center" },
+        Img(brandOf(svc.id), 13, 13),
+        TX2(svc.name, { fontSize: 11 }),
+        h2("Spacer"),
+        TX2(svc.ok ? "\u2713" : "\u2715", { fontSize: 11, fontWeight: 700, color: svc.ok ? "success" : "error" })
+      );
+    })
+  );
+}
+function small() {
+  const v = snapshot();
+  if (v.empty) return v.body;
+  const s = v.s;
+  return h2(
+    "Column",
+    { gap: 6, padding: 12 },
+    header(TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })),
+    h2(
+      "Row",
+      { gap: 6, alignItems: "center" },
+      v.flag ? Img(v.flag, 22, 16) : null,
+      TX2(String(v.e.purity), { fontSize: 26, fontWeight: 700, color: toneOfScore(v.e.purity) }),
+      h2("Spacer"),
+      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) })
+    ),
+    TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 10, color: "secondary" }),
+    h2("Spacer"),
+    h2(
+      "Row",
+      { gap: 10 },
+      TX2(`${t("\u5A92\u4F53")} ${v.mediaOk}/${s.media.length}`, { fontSize: 9, color: "secondary" }),
+      TX2(`${t("AI")} ${v.aiOk}/${s.ai.length}`, { fontSize: 9, color: "secondary" })
+    ),
+    h2(
+      "Row",
+      { gap: 10 },
+      TX2(`${t("QUIC")} ${s.quic.ok ? "\u2713" : "\u2715"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
+      TX2(`${t("\u76F4\u8FDE")} ${s.lat.local || "\u2014"}ms`, { fontSize: 9, color: "secondary" })
+    )
+  );
+}
+function medium() {
+  const v = snapshot();
+  if (v.empty) return v.body;
+  const s = v.s;
+  return h2(
+    "Column",
+    { gap: 6, padding: 12 },
+    header(h2(
+      "Row",
+      { gap: 8, alignItems: "center" },
+      TX2(state.surge ? state.surge.mode : t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
+      TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })
+    )),
+    h2(
+      "Row",
+      { gap: 6, alignItems: "center" },
+      v.flag ? Img(v.flag, 19, 14) : null,
+      TX2(v.place, { fontSize: 13, fontWeight: 600 }),
+      h2("Spacer"),
+      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) }),
+      TX2(String(v.e.purity), { fontSize: 20, fontWeight: 700, color: toneOfScore(v.e.purity) })
+    ),
+    TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 11 }),
+    h2("Progress", { value: (v.e.purity || 0) / 100, color: toneOfScore(v.e.purity) }),
+    h2("Spacer"),
+    metricsRow(v),
+    h2(
+      "Row",
+      { gap: 8 },
+      TX2(shortIsp(v.e.isp), { fontSize: 9, color: "secondary" }),
+      h2("Spacer"),
+      TX2(`${s.local.carrier || ""} ${shortArea(s.local.area)}`.trim(), { fontSize: 9, color: "secondary" })
+    )
+  );
+}
+function large() {
+  const v = snapshot();
+  if (v.empty) return v.body;
+  const s = v.s;
+  return h2(
+    "Column",
+    { gap: 8, padding: 12 },
+    header(h2(
+      "Row",
+      { gap: 8, alignItems: "center" },
+      TX2(state.surge ? state.surge.mode : t("\u9ED8\u8BA4\u89C4\u5219"), { fontSize: 9, color: "secondary" }),
+      TX2(clockLabel(s.ts), { fontSize: 9, color: "secondary" })
+    )),
+    h2(
+      "Row",
+      { gap: 6, alignItems: "center" },
+      v.flag ? Img(v.flag, 19, 14) : null,
+      TX2(v.place, { fontSize: 13, fontWeight: 600 }),
+      h2("Spacer"),
+      h2("Badge", { text: t(v.e.risk), fontSize: 9, fontWeight: 600, color: toneOfRisk(v.e.risk) }),
+      TX2(String(v.e.purity), { fontSize: 20, fontWeight: 700, color: toneOfScore(v.e.purity) })
+    ),
+    TX2(v.ip || t("\u65E0\u51FA\u53E3"), { fontSize: 11 }),
+    h2("Progress", { value: (v.e.purity || 0) / 100, color: toneOfScore(v.e.purity) }),
+    metricsRow(v),
+    h2("Spacer"),
+    h2(
+      "Grid",
+      { columns: 2, gap: 12 },
+      serviceList(t("\u5A92\u4F53"), s.media),
+      serviceList(t("AI"), s.ai)
+    ),
+    h2(
+      "Row",
+      { gap: 8 },
+      TX2(shortIsp(v.e.isp), { fontSize: 9, color: "secondary" }),
+      h2("Spacer"),
+      TX2(`${s.local.carrier || ""} ${shortArea(s.local.area)}`.trim(), { fontSize: 9, color: "secondary" })
+    )
+  );
+}
+function widgetTree() {
+  return { small: small(), medium: medium(), large: large() };
+}
+
+// src/notch.js
+var toneOf = (score, risk, lat) => ({
+  score: score >= SCORE_GOOD ? "success" : score >= SCORE_WARN ? "warning" : "danger",
+  risk: risk === "\u4F4E\u98CE\u9669" ? "success" : risk === "\u4E2D\u98CE\u9669" ? "warning" : risk === "\u9AD8\u98CE\u9669" ? "danger" : "textMuted",
+  lat: !lat ? "danger" : lat <= LAT_GOOD ? "success" : lat <= LAT_WARN ? "warning" : "danger"
+});
+function Meter(label, value, ratio, color, showBar = true) {
+  return el(
+    "Row",
+    { gap: 10, alignItems: "center", fillWidth: true, height: 24 },
+    TX(label, { fontSize: 11, textColor: "textMuted", width: 92, singleLine: true }),
+    TX(value, { fontSize: 12, fontWeight: 600, fontFeatures: "tnum", textColor: "text", width: 76, singleLine: true }),
+    showBar ? el("Progress", { value: Math.max(0, Math.min(1, ratio)), height: 4, grow: 1, textColor: color }) : el("Box", { grow: 1 })
+  );
+}
+function expanded() {
+  const s = state.snap, e = s ? s.exit : null;
+  if (!s) {
+    return el(
+      "Column",
+      { gap: 8, padding: [10, 14], fillWidth: true },
+      TX(t("\u52A0\u8F7D\u4E2D"), { fontSize: 12, textColor: "textMuted" }),
+      null
+    );
+  }
+  const tone = toneOf(e.purity, e.risk, s.lat.proxy);
+  const node = prettyName(state.surge && state.surge.node || e.city || e.country) || t("\u672A\u8BC6\u522B");
+  const flag = flagIcon(e.cc || e.country);
+  const ip = state.inputs.maskIP || s.masked ? maskIP(e.ip) : e.ip;
+  const mediaOk = s.media.filter((i) => i.ok).length, aiOk = s.ai.filter((i) => i.ok).length;
+  const latRatio = (ms) => ms ? Math.max(0.08, 1 - Math.min(ms, 500) / 500) : 0;
+  const latColor = (ms) => !ms ? "danger" : ms <= LAT_GOOD ? "success" : ms <= LAT_WARN ? "warning" : "danger";
+  return el(
+    "Column",
+    { gap: 8, padding: [10, 14], fillWidth: true },
+    el(
+      "Row",
+      { gap: 8, alignItems: "center", fillWidth: true },
+      Icon("radar", 14, "text"),
+      TX(TITLE, { fontSize: 13, fontWeight: 600, textColor: "text", grow: 1, singleLine: true }),
+      TX(clockLabel(s.ts), { fontSize: 12, textColor: "textMuted", fontFeatures: "tnum", singleLine: true })
+    ),
+    el(
+      "Row",
+      { gap: 8, alignItems: "center", fillWidth: true },
+      flag ? Remote(flag, 20, 15) : null,
+      TX(node, { fontSize: 12, fontWeight: 600, textColor: "text", grow: 1, singleLine: true }),
+      TX(`${t("\u7EAF\u51C0")} ${e.purity}`, { fontSize: 12, fontWeight: 700, textColor: tone.score, singleLine: true }),
+      TX(t(e.risk), { fontSize: 11, textColor: tone.risk, singleLine: true })
+    ),
+    TX(`${ip || t("\u65E0\u51FA\u53E3")} \xB7 ${t("\u5EF6\u8FDF")} ${s.lat.proxy || t("\u8D85\u65F6")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true }),
+    Meter(t("\u5EF6\u8FDF"), s.lat.proxy ? s.lat.proxy + " ms" : t("\u8D85\u65F6"), latRatio(s.lat.proxy), latColor(s.lat.proxy)),
+    Meter(t("\u76F4\u8FDE\u5EF6\u8FDF"), s.lat.local ? s.lat.local + " ms" : t("\u8D85\u65F6"), latRatio(s.lat.local), latColor(s.lat.local)),
+    Meter(t("\u7EAF\u51C0\u8BC4\u5206"), String(e.purity), e.purity / 100, tone.score),
+    Meter(t("UDP/QUIC"), s.quic.ok ? "\u2713" : "\u2715", s.quic.ok ? 1 : 0, s.quic.ok ? "success" : "warning"),
+    Meter(t("\u5A92\u4F53"), `${mediaOk}/${s.media.length}`, mediaOk / Math.max(1, s.media.length), mediaOk === s.media.length ? "success" : "warning"),
+    Meter(t("AI"), `${aiOk}/${s.ai.length}`, aiOk / Math.max(1, s.ai.length), aiOk === s.ai.length ? "success" : "warning")
+  );
+}
+function notchTree() {
+  const s = state.snap, e = s && s.exit;
+  const mode = typeof $metrix.outputs === "function" ? $metrix.outputs()?.notch : void 0;
+  const score = e ? e.purity : null;
+  const tone = e ? toneOf(e.purity, e.risk, 0) : null;
+  return {
+    compact: {
+      leading: Icon("radar", 15, "text"),
+      trailing: TX(score === null ? "\u2026" : String(score), {
+        fontSize: 12,
+        fontWeight: 650,
+        fontFeatures: "tnum",
+        singleLine: true,
+        textColor: score === null ? "textMuted" : score < SCORE_WARN ? "danger" : "text"
+      })
+    },
+    minimal: Icon("radar", 14, "text"),
+    expanded: mode === "expanded" ? expanded() : void 0
+  };
+}
+
+// src/main.js
+var main_default = {
+  // 定时刷新（refresh="15m"）；env.inputs：maskIP / snapshotUrl / surgeApi / surgeKey
+  async scheduled(env) {
+    await refresh(env);
+  },
+  render(env) {
+    if (env && env.inputs) state.inputs = env.inputs;
+    syncTheme(env);
+    return {
+      tray: trayTree(),
+      panel: panelTree(env),
+      widget: widgetTree(),
+      notch: notchTree()
+    };
+  },
+  async event(name, payload) {
+    if (name === "system" && payload && payload.type === "network.change") {
+      launchRefresh();
+      return;
+    }
+    if (name === "lifecycle" && payload && payload.type === "expand" && !loading() && isStale()) {
+      launchRefresh();
+      return;
+    }
+    if (name === "outputs") $metrix.invalidate();
+  }
+};
+export {
+  main_default as default
+};
+  ]]></script>
+</bar>
