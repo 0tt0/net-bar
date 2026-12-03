@@ -1,8 +1,10 @@
 # Net Bar（网络诊断雷达）
 
+[English](README.md) · **简体中文**
+
 出口 IP 的纯净度、代理与直连延迟、QUIC、12 个流媒体与 AI 服务的可用性，一眼看完。装在你的菜单栏、刘海和桌面小组件里。
 
-数据来源与判定规则移植自 Scripting 小组件「网络诊断雷达」，界面按 Metrix.Bar 的原生组件重做。 [English](README.md)
+数据来源与判定规则移植自 Scripting 小组件「网络诊断雷达」，界面按 Metrix.Bar 的原生组件重做。
 
 ## 安装
 

@@ -1,8 +1,10 @@
 # Net Bar
 
+**English** · [简体中文](README.zh-CN.md)
+
 Exit IP purity, proxy and direct latency, QUIC, and the availability of 12 streaming and AI services — in your menu bar, notch and desktop widget.
 
-The data sources and scoring rules come from the Scripting widget "网络诊断雷达"; the interface is rebuilt with Metrix.Bar's native components. [中文说明](README.zh-CN.md)
+The data sources and scoring rules come from the Scripting widget "网络诊断雷达"; the interface is rebuilt with Metrix.Bar's native components.
 
 ## Install
 
