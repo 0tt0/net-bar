@@ -1,10 +1,14 @@
-// 取数与归一：出口 IP / 纯净度 / 延迟 / QUIC / 服务可用性 / Surge 出站 / 本机接口。
-// HTTP 用 ofetch（超时、raw 响应、自动消费 body），并发用 p-limit，URL 用 ufo。
+// 取数与归一：出口 IP / 纯净度 / 延迟 / TLS 握手 / UDP 443 / DNS / 服务可用性 / Surge 出站 / 本机接口。
+// HTTP 用 ofetch（超时、raw 响应、自动消费 body），并发用 p-limit，URL 用 ufo；
+// TLS 与 UDP 用宿主内置的 cloudflare:sockets / node:dgram。
 
 import { ofetch } from "https://esm.sh/ofetch";
 import pLimit from "https://esm.sh/p-limit";
 import { withQuery } from "https://esm.sh/ufo";
-import { GLOBAL_LATENCY, LOCAL_LATENCY, MEDIA, AI, QUIC_TRACE } from "./constants.js";
+import {
+  AI, DNS_QUERY, DNS_TIMEOUT, GLOBAL_LATENCY, LOCAL_LATENCY, MEDIA, QUIC_TRACE,
+  TLS_PORT, TLS_TARGETS, TLS_TIMEOUT, UDP_TARGETS, UDP_TIMEOUT,
+} from "./constants.js";
 import { area, carrier, clean, country, isp, prettyName } from "./format.js";
 
 // 宿主每 Worker 只允许 4 个并发 fetch，其余排队；超时从拿到槽位开始算
@@ -125,8 +129,9 @@ export async function latency(urls) {
   return passed[0] || 0;
 }
 
-/** cloudflare trace 的 http=h3 说明 QUIC 通 */
-export async function quic() {
+/** HTTP/3 信号：cloudflare trace 里 http=h3。只是宿主 fetch 协商到了 h3，
+ *  不代表 UDP 443 没被封，所以与 udp443() 并列展示、互不覆盖。 */
+export async function http3Signal() {
   const results = await Promise.all(QUIC_TRACE.map(u => getText(u, 7000)));
   for (const r of results) {
     if (!r.ok) continue;
@@ -134,6 +139,139 @@ export async function quic() {
     if (hit && /h3|http\/3/i.test(hit[1])) return true;
   }
   return false;
+}
+
+/* ------------------------------------------------------------------ */
+/* TLS 握手 / UDP 443 / DNS 对照                                        */
+/* ------------------------------------------------------------------ */
+
+/** 带超时的 Promise；超时后 reject，调用方自己决定怎么降级 */
+const withTimeout = (task, ms) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    Promise.resolve(task).then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); },
+    );
+  });
+
+/** 宿主内置模块按需加载：缺模块或宿主不提供时返回 null（不抛错，让功能降级）。
+ *  用变量做 specifier，构建时 esbuild 原样保留 import()，运行时由宿主解析。 */
+const hostModules = new Map();
+function hostModule(specifier) {
+  const cacheKey = String(specifier);
+  if (!hostModules.has(cacheKey)) {
+    hostModules.set(cacheKey, (async () => {
+      try { return await import(specifier); } catch { return null; }
+    })());
+  }
+  return hostModules.get(cacheKey);
+}
+
+/** 真实 TCP+TLS 握手耗时（连上即关，不取内容）。取可达目标里最小的一条，全部失败返回 0。 */
+export async function tlsHandshake() {
+  const sockets = await hostModule("cloudflare:sockets");
+  const connect = sockets && sockets.connect;
+  if (typeof connect !== "function") return 0;
+
+  const one = async host => {
+    const started = performance.now();
+    let socket = null;
+    try {
+      socket = connect(`${host}:${TLS_PORT}`, { secureTransport: "on" });
+      await withTimeout(socket.opened, TLS_TIMEOUT);
+      return Math.round(performance.now() - started);
+    } catch {
+      return 0;
+    } finally {
+      try { await socket.close(); } catch { /* 已经关了 */ }
+    }
+  };
+
+  const passed = (await Promise.all(TLS_TARGETS.map(one))).filter(ms => ms > 0).sort((a, b) => a - b);
+  return passed[0] || 0;
+}
+
+/** QUIC 长头包：固定位 + 未分配版本号 + 8 字节 DCID，凑到 1200 字节。
+ *  服务端遇到未知版本会回版本协商包，收到任意回包就说明 UDP 443 路径通。 */
+function quicProbe() {
+  const packet = new Uint8Array(1200);
+  packet[0] = 0xc0;                              // 长头 + 固定位
+  packet.set([0x1a, 0x2a, 0x3a, 0x4a], 1);       // 保留版本号，永远不会被当成合法版本
+  packet[5] = 8;                                 // DCID 长度
+  for (let i = 6; i < 14; i += 1) packet[i] = Math.floor(Math.random() * 256);
+  packet[14] = 0;                                // SCID 长度
+  return packet;
+}
+
+/** UDP 443 近似探测：收到回包 = 未被封；没回包 = 封了或服务端没应答（无法区分）。
+ *  只能走直连，宿主经 HTTP/SOCKS 代理时必然失败。 */
+export async function udp443() {
+  const dgram = await hostModule("node:dgram");
+  const createSocket = dgram && dgram.createSocket;
+  if (typeof createSocket !== "function") return { ok: null, ms: 0 };
+
+  const target = UDP_TARGETS[0];
+  const started = performance.now();
+  let socket = null;
+  try {
+    socket = createSocket("udp4");
+    const answered = await new Promise(resolve => {
+      const finish = value => { clearTimeout(timer); resolve(value); };
+      const timer = setTimeout(() => finish(false), UDP_TIMEOUT);
+      socket.once("message", () => finish(true));
+      socket.once("error", () => finish(false));
+      socket.connect(target.port, target.host, () => socket.send(quicProbe()));
+    });
+    return { ok: answered, ms: Math.round(performance.now() - started) };
+  } catch {
+    return { ok: null, ms: 0 };
+  } finally {
+    try { socket.close(); } catch { /* 已经关了 */ }
+  }
+}
+
+const addressList = value => {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  return [...new Set(list.map(item => clean(item && item.address ? item.address : item)).filter(Boolean))];
+};
+const sameList = (a, b) => a.length === b.length && a.every(item => b.includes(item));
+
+/** DNS 对照：系统解析 vs 公共解析（1.1.1.1:53），给出各自耗时与 A 记录是否一致。
+ *  宿主没有 dns 能力时返回 null，面板显示「不可用」而不是报错。 */
+export async function dnsCompare() {
+  const dns = globalThis.$metrix && globalThis.$metrix.dns;
+  if (!dns || typeof dns.lookup !== "function") return null;
+
+  const one = async server => {
+    const started = performance.now();
+    try {
+      const options = server ? { family: 4, server } : { family: 4 };
+      const ips = addressList(await withTimeout(dns.lookup(DNS_QUERY.name, options), DNS_TIMEOUT));
+      return { ms: Math.round(performance.now() - started), ips };
+    } catch {
+      return { ms: 0, ips: [] };
+    }
+  };
+
+  const [system, viaPublic] = await Promise.all([one(""), one(DNS_QUERY.server)]);
+  const comparable = system.ips.length > 0 && viaPublic.ips.length > 0;
+  return {
+    host: DNS_QUERY.name, server: DNS_QUERY.server,
+    system, public: viaPublic,
+    match: comparable ? sameList(system.ips, viaPublic.ips) : null,
+  };
+}
+
+/** 端口占用者：Surge HTTP API 不通时用它提示是谁占着 6171 */
+export async function portOwner(port) {
+  try {
+    const list = await $metrix.system("network.listeners");
+    const hit = (Array.isArray(list) ? list : []).find(item => Number(item && item.port) === port);
+    return hit && hit.pid ? { pid: Number(hit.pid), address: clean(hit.address) } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 服务可用性：状态码 < 500 即可用 */
@@ -282,8 +420,13 @@ export async function remoteSnapshot(url) {
   return {
     ts: Number(data.ts), src: data.src === "surge" ? "surge" : "self",
     exit: data.exit, local: data.local,
-    lat: { proxy: Number(data.lat && data.lat.proxy) || 0, local: Number(data.lat && data.lat.local) || 0 },
-    quic: { ok: Boolean(data.quic && data.quic.ok) },
+    lat: {
+      proxy: Number(data.lat && data.lat.proxy) || 0,
+      local: Number(data.lat && data.lat.local) || 0,
+      tls: Number(data.lat && data.lat.tls) || 0,
+    },
+    dns: data.dns || null,
+    quic: { ok: Boolean(data.quic && data.quic.ok), udp: (data.quic && data.quic.udp) || null },
     media: Array.isArray(data.media) ? data.media : [],
     ai: Array.isArray(data.ai) ? data.ai : [],
     surge: data.surge || null,

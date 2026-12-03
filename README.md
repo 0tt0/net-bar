@@ -32,6 +32,7 @@ Open the link, then open the downloaded file — Metrix.Bar imports `.bar` files
 - The LAN IP copies on click too.
 - Diagnoses every 15 minutes, plus on network changes, when the panel opens with stale data, or via the tray menu / ⌘R.
 - A failed run keeps the previous result and says so.
+- Change notifications fire only on state changes (purity band drop, HTTP/3 signal lost, a service going down, a failed run) and say it when things recover; the header exports the panel as a PNG or the whole diagnosis as JSON.
 
 ## Settings
 
@@ -47,7 +48,8 @@ Open the link, then open the downloaded file — Metrix.Bar imports `.bar` files
 - Exit info merges ip-api, ipwho.is, ipapi.is and ipinfo; the scoring and risk rules match the original.
 - A service counts as available when its HTTP status is below 500.
 - Gateway and DNS server addresses are not readable on macOS, so the card shows the LAN IP and a fixed "System" DNS label.
-- QUIC cannot pass while Metrix.Bar itself goes through an HTTP/SOCKS system proxy; it shows ✕ unless a TUN/VPN setup takes over.
+- Next to the HTTP latency the panel shows a real **TLS handshake** time, and a **DNS comparison** between the system resolver and 1.1.1.1:53 including whether the A records match (a mismatch can be CDN steering — not proof of poisoning).
+- QUIC is only approximated: **UDP 443** is probed with an unknown-version QUIC packet (a reply means "not blocked", silence may just be a quiet server) and is shown beside the HTTP/3 signal from `cdn-cgi/trace`. UDP always fails while Metrix.Bar itself goes through an HTTP/SOCKS system proxy; a TUN/VPN setup is needed for it to mean anything.
 
 ## Credits
 

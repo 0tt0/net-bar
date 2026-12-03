@@ -4,8 +4,8 @@
 import { PAD, TITLE, W } from "../constants.js";
 import { area, flag, prettyName } from "../format.js";
 import { brand, brandIds, needsTile } from "../icons.js";
-import { copy, exitIP, loading, masked, phase, reload, state, toggleMask } from "../store.js";
-import { Card, CardTitle, Copyable, Field, Flag, Icon, Remote, Tag, TX, c, html, latColor, riskColor, scoreColor } from "./theme.js";
+import { copy, exitIP, exportJson, exportShot, loading, masked, phase, reload, state, toggleMask } from "../store.js";
+import { Card, CardTitle, Copyable, Field, Flag, Icon, Remote, Tag, TX, c, dnsColor, html, latColor, riskColor, scoreColor } from "./theme.js";
 import { t } from "../i18n.js";
 
 /** IP 字段：标签 + 可点击复制的值；mask 时右侧给「隐藏 / 显示」 */
@@ -29,6 +29,14 @@ function IPField(label, value, options = {}) {
 
 const NET_LABEL = net => t(net === "WiFi" ? "WiFi" : net === "以太网" ? "以太网" : net === "VPN" ? "VPN" : net);
 
+/** 顶栏小动作（分享图 / 诊断 JSON） */
+const HeaderAction = (icon, label, onClick) => html`
+  <Row gap=${4} alignItems="center" shrink=${0} padding=${[2, 5]} radius=${4} cursor="pointer"
+       hover=${{ background: c("subtle") }} onClick=${onClick}>
+    ${Icon(icon, 11, c("blue"))}
+    ${TX(label, { fontSize: 9.5, fontWeight: 600, textColor: c("blue"), singleLine: true })}
+  </Row>`;
+
 // 1. 顶栏
 function Header() {
   const mode = (state.surge && state.surge.mode) || t("默认规则");
@@ -44,24 +52,33 @@ function Header() {
           ${TX(t("副标题"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
         </Column>
         <Spacer />
-        <Row gap=${8} alignItems="center">
+        <Row gap=${8} alignItems="center" shrink=${0}>
           ${Icon("crosshair", 11, c("dim"))}
           <Column gap=${1}>
             ${TX(t("当前策略"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-            ${TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 120 })}
+            ${state.surgeHint
+              ? TX(t("端口被占用", state.surgeHint.pid), { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 140, textColor: c("red") })
+              : TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 120 })}
           </Column>
+        </Row>
+        <Row gap=${8} alignItems="center" shrink=${0}>
+          ${HeaderAction("download", t("导出图"), exportShot)}
+          ${HeaderAction("file-text", t("导出JSON"), exportJson)}
         </Row>
       </Row>
       <Box height=${1} background=${c("line")} fillWidth />
     </Column>`;
 }
 
-// 2. 本地网络：3 行 × 2 列，字段位置与右卡逐行对应
+// 2. 本地网络：5 行 × 2 列，字段位置与右卡逐行对应
 function LocalCard() {
-  const { local, exit } = state.snap;
+  const { local, exit, dns } = state.snap;
   const online = !!(local.ip || local.pubIp || exit.ip);
   const name = local.carrier || NET_LABEL(local.net);
   const flagName = /中国/.test(local.area || "") ? flag("CN") : "";
+  const systemMs = dns ? dns.system.ms : 0;
+  const publicMs = dns ? dns.public.ms : 0;
+  const match = dns ? dns.match : null;
   return Card(html`
     ${CardTitle("wifi", c("blue"), t("本地网络"), online ? t("已连接") : t("离线"), online ? c("green") : c("red"), online ? c("greenTint") : c("redTint"))}
     <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
@@ -83,12 +100,18 @@ function LocalCard() {
       ${Field(t("IPv4/IPv6"), `${local.ip ? "✓" : "✕"} / ${local.v6 ? "✓" : "✕"}`, local.v6 ? c("green") : c("sub"))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${Field(t("DNS"), t("系统"))}
-      <Spacer grow=${1} />
+      ${Field(t("DNS系统"), dns ? (systemMs ? systemMs + "ms" : t("超时")) : t("不可用"), dns ? dnsColor(systemMs) : c("dim"))}
+      ${Field(t("DNS公共"), dns ? (publicMs ? publicMs + "ms" : t("超时")) : t("不可用"), dns ? dnsColor(publicMs) : c("dim"))}
+    </Row>
+    <Row gap=${8} fillWidth alignItems="center">
+      ${Field(t("A记录"), match === null ? t("未测") : match ? t("一致") : t("不一致"), match === null ? c("dim") : match ? c("green") : c("amber"))}
+      <Column gap=${1} grow=${1} basis=${0} minWidth=${0}>
+        ${TX(t("A记录差异说明"), { fontSize: 8, textColor: c("dim"), maxLines: 2 })}
+      </Column>
     </Row>`);
 }
 
-// 3. 当前代理：3 行 × 2 列，与左卡逐行对应
+// 3. 当前代理：5 行 × 2 列，与左卡逐行对应
 function ProxyCard() {
   const { exit, lat, quic } = state.snap;
   const score = Math.max(0, Math.min(100, exit.purity || 0));
@@ -97,6 +120,10 @@ function ProxyCard() {
   const protocol = (state.surge && state.surge.protocol) || "";
   const ring = scoreColor(score);
   const p = score / 100;
+  // UDP 443 只是近似：收到回包 = 未被封，没回包也可能只是服务端不应答
+  const udp = quic.udp || null;
+  const udpLabel = !udp || udp.ok === null ? t("未测") : `${udp.ok ? "✓" : "✕"} ${t("近似")}`;
+  const udpTone = !udp || udp.ok === null ? c("dim") : udp.ok ? c("green") : c("amber");
 
   return Card(html`
     ${CardTitle("waypoints", c("purple"), t("当前代理"), exit.ip ? t("连接正常") : t("无出口"), exit.ip ? c("green") : c("red"), exit.ip ? c("greenTint") : c("redTint"))}
@@ -125,8 +152,12 @@ function ProxyCard() {
       ${Field(t("延迟"), lat.proxy ? lat.proxy + "ms" : t("超时"), latColor(lat.proxy))}
     </Row>
     <Row gap=${8} fillWidth>
+      ${Field(t("TLS握手"), lat.tls ? lat.tls + "ms" : t("未测"), lat.tls ? latColor(lat.tls) : c("dim"))}
       ${Field("NAT", state.snap.local.nat || "—", state.snap.local.nat === "Open" ? c("green") : c("amber"))}
-      ${Field(t("UDP/QUIC"), quic.ok ? "✓ / ✓" : "✕ / ✕", quic.ok ? c("green") : c("amber"))}
+    </Row>
+    <Row gap=${8} fillWidth>
+      ${Field(t("UDP443"), udpLabel, udpTone)}
+      ${Field("HTTP/3", quic.ok ? "✓" : "✕", quic.ok ? c("green") : c("amber"))}
     </Row>
     <Row gap=${8} fillWidth>
       ${Field(t("协议"), protocol || "—", protocol ? c("teal") : c("dim"))}

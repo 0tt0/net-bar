@@ -1,6 +1,6 @@
 {
   "name": "net-bar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Metrix.Bar dashboard replicating the Scripting '网络诊断雷达' network diagnostic radar: exit IP purity, latency, QUIC, streaming and AI service availability",
   "type": "module",

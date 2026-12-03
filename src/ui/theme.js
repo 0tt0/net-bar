@@ -1,7 +1,7 @@
 // UI 基座：htm 模板、色板、原子组件。展示层只依赖这里和 store 的派生值。
 
 import htm from "https://esm.sh/htm";
-import { SCORE_GOOD, SCORE_WARN, LAT_GOOD, LAT_WARN } from "../constants.js";
+import { DNS_GOOD, DNS_WARN, SCORE_GOOD, SCORE_WARN, LAT_GOOD, LAT_WARN } from "../constants.js";
 import { lucide, src as iconSrc } from "../icons.js";
 import { state } from "../store.js";
 
@@ -45,6 +45,7 @@ export const c = name => PALETTE[name][state.isDark ? 1 : 0];
 export const scoreColor = n => (n >= SCORE_GOOD ? c("green") : n >= SCORE_WARN ? c("amber") : c("red"));
 export const riskColor = r => ({ 低风险: c("green"), 中风险: c("amber"), 高风险: c("red") }[r] || c("dim"));
 export const latColor = ms => (!ms ? c("red") : ms <= LAT_GOOD ? c("green") : ms <= LAT_WARN ? c("amber") : c("red"));
+export const dnsColor = ms => (!ms ? c("red") : ms <= DNS_GOOD ? c("green") : ms <= DNS_WARN ? c("amber") : c("red"));
 
 // ---------------------------------------------------------------------------
 // 原子组件

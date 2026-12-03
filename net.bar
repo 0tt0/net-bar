@@ -1,21 +1,22 @@
 <bar protocol-version="0"
       id="net"
       title="网络诊断雷达"
-      version="0.1.0"
+      version="0.2.0"
       license="Apache-2.0"
       homepage="https://github.com/0tt0/net-bar"
       category="utilities"
       refresh="15m"
+      pause-on-battery="true"
       placements="menubar"
       open-mode="flyout"
       material="solid"
       widget="true"
       notch="true"
-      description="出口 IP 纯净度、代理/直连延迟、QUIC 与 12 个流媒体 / AI 服务可用性，一张图看完。"
+      description="出口 IP 纯净度、代理/直连延迟、TLS 握手、DNS 对照、UDP 443 近似探测与 12 个流媒体 / AI 服务可用性，一张图看完。"
       icon="lucide:radar">
 
   <locale lang="en" title="Network Radar"
-          description="Exit IP purity, proxy and direct latency, QUIC, and the availability of 12 streaming and AI services at a glance." />
+          description="Exit IP purity, proxy and direct latency, TLS handshake, DNS comparison, an approximate UDP 443 probe, and the availability of 12 streaming and AI services at a glance." />
 
   <permissions>
     <network origin="http://ip-api.com" allow-http="true" />
@@ -45,10 +46,15 @@
     <network origin="https://chat.deepseek.com" />
     <network origin="https://grok.com" />
     <network origin="https://www.perplexity.ai" />
+    <network origin="tls://cp.cloudflare.com:443" />
+    <network origin="tls://www.google.com:443" />
+    <network origin="udp://cloudflare-quic.com:443" />
     <network origin="https://esm.sh" />
     <network origin="https://api.iconify.design" />
     <network origin="{{ inputs.snapshotUrl }}" from-url="true" />
     <network origin="{{ inputs.surgeApi }}" from-url="true" />
+    <dns name="cp.cloudflare.com" />
+    <dns name="cp.cloudflare.com" server="1.1.1.1:53" />
   </permissions>
 
   <inputs>
@@ -56,13 +62,17 @@
            help="显示时把 IP 中间两段换成 *（仅影响面板/小组件上的出口 IP）。">
       <locale lang="en" label="Mask IP" help="Replace the middle two octets of the exit IP with * in the panel and widgets." />
     </input>
+    <input name="alerts" type="bool" default="true" label="状态变化通知"
+           help="纯净分跌破、HTTP/3 信号消失、服务由通变不通、整轮失败时发一条系统通知；恢复也会通知，同一状态不会重复响。">
+      <locale lang="en" label="Change alerts" help="Notify when purity drops a band, the HTTP/3 signal disappears, a service goes down or a whole run fails. Recoveries notify too; the same state never repeats." />
+    </input>
     <input name="snapshotUrl" type="string" default="" label="远程快照地址"
            help="可选。填 Surge 版「网络诊断雷达」脚本 SYNC 出去的 JSON 地址，填了就优先读它（可按策略组分别打点），留空则本机自测。">
       <locale lang="en" label="Remote snapshot URL" help="Optional. JSON URL synced by the Surge edition of this radar; when set it replaces the local diagnosis (per-policy results). Leave empty to test from this Mac." />
     </input>
     <input name="surgeApi" type="string" default="http://127.0.0.1:6171" label="Surge HTTP API 地址"
-           help="可选。配置里的 http-api 地址，配合 x-key 读取实时出站模式、当前节点与协议。">
-      <locale lang="en" label="Surge HTTP API" help="Optional. The http-api address from your Surge config; with the key it reports the live outbound mode, current node and protocol." />
+           help="可选。配置里的 http-api 地址，配合 x-key 读取实时出站模式、当前节点与协议；读不到时提示 6171 端口被哪个 PID 占用。">
+      <locale lang="en" label="Surge HTTP API" help="Optional. The http-api address from your Surge config; with the key it reports the live outbound mode, current node and protocol. When it fails it reports which PID holds port 6171." />
     </input>
     <input name="theme" type="select" label="配色" default="auto"
            help="面板跟随宿主深浅色，或强制浅色 / 深色。">
@@ -77,22 +87,26 @@
     </input>
   </inputs>
 
-  <docs><![CDATA[每 15 分钟自动诊断一次，点击菜单栏图标打开面板，面板里的刷新按钮可立即重测；网络切换（Wi‑Fi/有线/断网恢复）会自动重测。
+  <docs><![CDATA[连续成功时每 15 分钟诊断一次（失败或切网后 60 秒补测，合盖省电期间暂停，唤醒后立刻重测）；点击菜单栏图标打开面板，面板里的刷新按钮可立即重测；网络切换（Wi‑Fi/有线/断网恢复）会自动重测。
 
 - 出口信息来自 ip-api / ipwho.is / ipapi.is / ipinfo 四源合并，给出纯净评分与风险等级。
 - 服务可用性沿用原脚本判定：HTTP 状态码 < 500 视为可用。
-- 「本地网络」卡的内网 IP 来自系统接口；macOS 上读不到网关与 DNS 服务器地址，故显示内网 IP，DNS 固定显示「系统」（与原 Scripting 版一致）。
-- 当 Metrix.Bar 走 HTTP/SOCKS 系统代理时，QUIC 必然不通，该项会显示 ✕。
-- Surge 用户填上 HTTP API 地址与 x-key 后，顶栏「当前策略」与「协议」会显示实时值；不填则为「默认规则」与 —。]]>
-    <locale lang="en"><![CDATA[Diagnoses every 15 minutes. Click the menu bar icon to open the panel; the refresh button runs a diagnosis immediately, and network changes (Wi‑Fi/Ethernet/online again) trigger one too.
+- 延迟是 HTTP 往返；面板另给一条「TLS 握手」是真实 TCP+TLS 握手耗时（连上即断），两者不混为一谈。
+- DNS 对照同时测系统解析与公共解析（1.1.1.1:53），并比较 cp.cloudflare.com 的 A 记录是否一致；不一致可能是 CDN 调度或污染，不等于一定被污染。
+- 「UDP 443」是近似探测：向 cloudflare-quic.com 发一个未知版本的 QUIC 包，收到任意回包即认为 UDP 443 未被封，没回包也可能是服务端不应答；它与「HTTP/3」并列展示，互不覆盖。宿主自己走 HTTP/SOCKS 代理时 UDP 必然失败。
+- 状态变化（纯净分跌破、HTTP/3 信号消失、服务由通变不通、整轮失败）会发系统通知，可在设置里关掉；顶栏「分享图 / 诊断 JSON」可把当前面板或完整快照另存到文件。
+- Surge 用户填上 HTTP API 地址与 x-key 后，顶栏「当前策略」与「协议」会显示实时值；不填则为「默认规则」与 —，读不到时提示端口占用者。]]>
+    <locale lang="en"><![CDATA[Diagnoses every 15 minutes while runs keep succeeding (a failure or a network change retries after 60 seconds; runs pause on battery and resume right after wake). Click the menu bar icon to open the panel; the refresh button runs a diagnosis immediately, and network changes (Wi‑Fi/Ethernet/online again) trigger one too.
 
 - Exit info merges ip-api, ipwho.is, ipapi.is and ipinfo into a purity score and risk level.
 - Service availability follows the original script: any HTTP status below 500 counts as available.
-- The LAN IP comes from the system interfaces. Gateway and DNS server addresses are not readable on macOS, so the card shows the LAN IP and a fixed "System" DNS label, like the original Scripting widget.
-- QUIC cannot pass while Metrix.Bar itself goes through an HTTP/SOCKS system proxy, so that field shows ✕.
-- Surge users: fill in the HTTP API address and x-key to see the live policy and protocol; otherwise they read "Default rules" and —.]]></locale></docs>
+- Latency is the HTTP round trip; the panel also shows a separate "TLS handshake" figure from a real TCP+TLS connect that closes immediately. The two are never mixed.
+- DNS compares the system resolver with a public resolver (1.1.1.1:53) and whether the A records for cp.cloudflare.com match; a mismatch can be CDN steering or poisoning, and is not proof of poisoning.
+- "UDP 443" is an approximation: an unknown-version QUIC packet is sent to cloudflare-quic.com and any reply is treated as "UDP 443 not blocked"; no reply may just mean the server stayed quiet. It sits next to "HTTP/3" and never overwrites it. UDP always fails while Metrix.Bar itself goes through an HTTP/SOCKS proxy.
+- State changes (purity band drop, HTTP/3 signal lost, a service going down, a failed run) raise a system notification, which can be switched off; the header's "Image / JSON" actions save the current panel or the full snapshot to a file.
+- Surge users: fill in the HTTP API address and x-key to see the live policy and protocol; otherwise they read "Default rules" and —, and a failing API reports which process holds the port.]]></locale></docs>
 
-  <script apis="app clipboard metrics match-media localStorage"><![CDATA[
+  <script apis="app clipboard dialog dns localStorage metrics notification screenshot sockets"><![CDATA[
 // src/constants.js
 var W = 528;
 var PAD = 18;
@@ -117,6 +131,18 @@ var QUIC_TRACE = [
   "https://cloudflare-quic.com/cdn-cgi/trace",
   "https://www.cloudflare.com/cdn-cgi/trace"
 ];
+var TLS_PORT = 443;
+var TLS_TARGETS = ["cp.cloudflare.com", "www.google.com"];
+var TLS_TIMEOUT = 3e3;
+var UDP_TARGETS = [{ host: "cloudflare-quic.com", port: 443 }];
+var UDP_TIMEOUT = 2500;
+var DNS_QUERY = { name: "cp.cloudflare.com", server: "1.1.1.1:53" };
+var DNS_TIMEOUT = 4e3;
+var DNS_GOOD = 80;
+var DNS_WARN = 250;
+var RETRY_MS = 6e4;
+var ALERT_GROUP = "net-radar";
+var SURGE_PORT = 6171;
 var MEDIA = [
   { id: "netflix", name: "Netflix", url: "https://www.netflix.com/title/81215567" },
   { id: "disney", name: "Disney+", url: "https://www.disneyplus.com/" },
@@ -343,7 +369,7 @@ async function latency(urls) {
   const passed = results.filter((r) => r.ok).map((r) => r.ms).sort((x, y) => x - y);
   return passed[0] || 0;
 }
-async function quic() {
+async function http3Signal() {
   const results = await Promise.all(QUIC_TRACE.map((u) => getText(u, 7e3)));
   for (const r of results) {
     if (!r.ok) continue;
@@ -351,6 +377,131 @@ async function quic() {
     if (hit && /h3|http\/3/i.test(hit[1])) return true;
   }
   return false;
+}
+var withTimeout = (task, ms) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("timeout")), ms);
+  Promise.resolve(task).then(
+    (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    },
+    (error) => {
+      clearTimeout(timer);
+      reject(error);
+    }
+  );
+});
+var hostModules = /* @__PURE__ */ new Map();
+function hostModule(specifier) {
+  const cacheKey = String(specifier);
+  if (!hostModules.has(cacheKey)) {
+    hostModules.set(cacheKey, (async () => {
+      try {
+        return await import(specifier);
+      } catch {
+        return null;
+      }
+    })());
+  }
+  return hostModules.get(cacheKey);
+}
+async function tlsHandshake() {
+  const sockets = await hostModule("cloudflare:sockets");
+  const connect = sockets && sockets.connect;
+  if (typeof connect !== "function") return 0;
+  const one = async (host) => {
+    const started = performance.now();
+    let socket = null;
+    try {
+      socket = connect(`${host}:${TLS_PORT}`, { secureTransport: "on" });
+      await withTimeout(socket.opened, TLS_TIMEOUT);
+      return Math.round(performance.now() - started);
+    } catch {
+      return 0;
+    } finally {
+      try {
+        await socket.close();
+      } catch {
+      }
+    }
+  };
+  const passed = (await Promise.all(TLS_TARGETS.map(one))).filter((ms) => ms > 0).sort((a, b) => a - b);
+  return passed[0] || 0;
+}
+function quicProbe() {
+  const packet = new Uint8Array(1200);
+  packet[0] = 192;
+  packet.set([26, 42, 58, 74], 1);
+  packet[5] = 8;
+  for (let i = 6; i < 14; i += 1) packet[i] = Math.floor(Math.random() * 256);
+  packet[14] = 0;
+  return packet;
+}
+async function udp443() {
+  const dgram = await hostModule("node:dgram");
+  const createSocket = dgram && dgram.createSocket;
+  if (typeof createSocket !== "function") return { ok: null, ms: 0 };
+  const target = UDP_TARGETS[0];
+  const started = performance.now();
+  let socket = null;
+  try {
+    socket = createSocket("udp4");
+    const answered = await new Promise((resolve) => {
+      const finish = (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(false), UDP_TIMEOUT);
+      socket.once("message", () => finish(true));
+      socket.once("error", () => finish(false));
+      socket.connect(target.port, target.host, () => socket.send(quicProbe()));
+    });
+    return { ok: answered, ms: Math.round(performance.now() - started) };
+  } catch {
+    return { ok: null, ms: 0 };
+  } finally {
+    try {
+      socket.close();
+    } catch {
+    }
+  }
+}
+var addressList = (value) => {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  return [...new Set(list.map((item) => clean(item && item.address ? item.address : item)).filter(Boolean))];
+};
+var sameList = (a, b) => a.length === b.length && a.every((item) => b.includes(item));
+async function dnsCompare() {
+  const dns = globalThis.$metrix && globalThis.$metrix.dns;
+  if (!dns || typeof dns.lookup !== "function") return null;
+  const one = async (server) => {
+    const started = performance.now();
+    try {
+      const options = server ? { family: 4, server } : { family: 4 };
+      const ips = addressList(await withTimeout(dns.lookup(DNS_QUERY.name, options), DNS_TIMEOUT));
+      return { ms: Math.round(performance.now() - started), ips };
+    } catch {
+      return { ms: 0, ips: [] };
+    }
+  };
+  const [system, viaPublic] = await Promise.all([one(""), one(DNS_QUERY.server)]);
+  const comparable = system.ips.length > 0 && viaPublic.ips.length > 0;
+  return {
+    host: DNS_QUERY.name,
+    server: DNS_QUERY.server,
+    system,
+    public: viaPublic,
+    match: comparable ? sameList(system.ips, viaPublic.ips) : null
+  };
+}
+async function portOwner(port) {
+  try {
+    const list = await $metrix.system("network.listeners");
+    const hit = (Array.isArray(list) ? list : []).find((item) => Number(item && item.port) === port);
+    return hit && hit.pid ? { pid: Number(hit.pid), address: clean(hit.address) } : null;
+  } catch {
+    return null;
+  }
 }
 var services = (defs, cc) => Promise.all(defs.map(async (s) => ({ id: s.id, name: s.name, ok: (await getText(s.url, 9e3)).ok, cc })));
 async function localNetwork() {
@@ -492,73 +643,17 @@ async function remoteSnapshot(url) {
     src: data.src === "surge" ? "surge" : "self",
     exit: data.exit,
     local: data.local,
-    lat: { proxy: Number(data.lat && data.lat.proxy) || 0, local: Number(data.lat && data.lat.local) || 0 },
-    quic: { ok: Boolean(data.quic && data.quic.ok) },
+    lat: {
+      proxy: Number(data.lat && data.lat.proxy) || 0,
+      local: Number(data.lat && data.lat.local) || 0,
+      tls: Number(data.lat && data.lat.tls) || 0
+    },
+    dns: data.dns || null,
+    quic: { ok: Boolean(data.quic && data.quic.ok), udp: data.quic && data.quic.udp || null },
     media: Array.isArray(data.media) ? data.media : [],
     ai: Array.isArray(data.ai) ? data.ai : [],
     surge: data.surge || null
   };
-}
-
-// src/icons.js
-import { icons } from "https://esm.sh/lucide";
-import pLimit2 from "https://esm.sh/p-limit";
-var pascal = (name) => String(name).split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
-var lucide = (name) => {
-  const node = icons[name] || icons[pascal(name)];
-  if (!node) return "";
-  const body = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")} />`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-};
-var API = "https://api.iconify.design";
-var ICONS_KEY = "net.icons.v1";
-var limit2 = pLimit2(4);
-var brand = {
-  netflix: "selfhst:netflix",
-  disney: "selfhst:disney-plus",
-  spotify: "selfhst:spotify",
-  tiktok: "selfhst:tiktok",
-  youtube: "selfhst:youtube",
-  prime: "selfhst:amazon-prime-video",
-  chatgpt: "selfhst:chatgpt",
-  claude: "selfhst:claude",
-  gemini: "selfhst:google-gemini",
-  deepseek: "selfhst:deepseek",
-  grok: "selfhst:grok",
-  perplexity: "selfhst:perplexity-ai"
-};
-var brandIds = Object.values(brand);
-var needsTile = (id) => id === "disney" || id === "grok";
-var svg = (name) => state.icons[name] || "";
-var src = (name) => {
-  const body = svg(name);
-  return body ? `data:image/svg+xml,${encodeURIComponent(body)}` : "";
-};
-async function preload(names) {
-  const missing = [...new Set(names.filter((n) => n && !state.icons[n]))];
-  if (!missing.length) return;
-  const sets = {};
-  for (const name of missing) {
-    const [set, icon] = name.split(":");
-    (sets[set] = sets[set] || []).push(icon);
-  }
-  await Promise.all(Object.keys(sets).map((set) => limit2(async () => {
-    try {
-      const res = await fetch(`${API}/${set}.json?icons=${sets[set].join(",")}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      for (const [name, icon] of Object.entries(data.icons || {})) {
-        const w = icon.width || data.width || 24;
-        const h2 = icon.height || data.height || 24;
-        state.icons[`${set}:${name}`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}">${icon.body}</svg>`;
-      }
-    } catch {
-    }
-  })));
-  try {
-    globalThis.localStorage.setItem(ICONS_KEY, JSON.stringify(state.icons));
-  } catch {
-  }
 }
 
 // src/i18n.js
@@ -623,8 +718,35 @@ var ZH = {
   "\u7ACB\u5373\u8BCA\u65AD": "\u7ACB\u5373\u8BCA\u65AD",
   "\u663E\u793A": "\u663E\u793A",
   "\u9690\u85CF": "\u9690\u85CF",
+  "\u70B9\u51FB\u590D\u5236": "\u70B9\u51FB\u590D\u5236",
+  "AI": "AI",
   "\u5DF2\u590D\u5236": "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F",
-  "\u590D\u5236\u5931\u8D25": "\u590D\u5236\u5931\u8D25"
+  "\u590D\u5236\u5931\u8D25": "\u590D\u5236\u5931\u8D25",
+  "\u5BFC\u51FA\u56FE": "\u5206\u4EAB\u56FE",
+  "\u5BFC\u51FAJSON": "\u8BCA\u65AD JSON",
+  "\u5DF2\u5BFC\u51FA": "\u5DF2\u5BFC\u51FA\u5E76\u5B9A\u4F4D\u5230\u6587\u4EF6",
+  "\u5BFC\u51FA\u5931\u8D25": "\u5BFC\u51FA\u5931\u8D25",
+  "TLS\u63E1\u624B": "TLS \u63E1\u624B",
+  "DNS\u7CFB\u7EDF": "DNS \u7CFB\u7EDF",
+  "DNS\u516C\u5171": "DNS \u516C\u5171",
+  "A\u8BB0\u5F55": "A \u8BB0\u5F55",
+  "\u4E00\u81F4": "\u4E00\u81F4",
+  "\u4E0D\u4E00\u81F4": "\u4E0D\u4E00\u81F4",
+  "A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E": "\u53EF\u80FD\u662F CDN \u8C03\u5EA6\u6216\u6C61\u67D3\uFF0C\u975E\u5B9A\u8BBA",
+  "\u8FD1\u4F3C": "\u8FD1\u4F3C",
+  "UDP443": "UDP 443",
+  "\u672A\u6D4B": "\u672A\u6D4B",
+  "\u4E0D\u53EF\u7528": "\u4E0D\u53EF\u7528",
+  "\u7AEF\u53E3\u88AB\u5360\u7528": (pid) => `6171 \u88AB PID ${pid} \u5360\u7528`,
+  "\u7EAF\u51C0\u5206\u8DCC\u7834": "\u7EAF\u51C0\u5206\u8DCC\u7834",
+  "\u7EAF\u51C0\u5206\u56DE\u5347": "\u7EAF\u51C0\u5206\u56DE\u5347",
+  "HTTP/3\u4FE1\u53F7\u6D88\u5931": "HTTP/3 \u4FE1\u53F7\u6D88\u5931",
+  "HTTP/3\u4FE1\u53F7\u6062\u590D": "HTTP/3 \u4FE1\u53F7\u6062\u590D",
+  "HTTP\u5F80\u8FD4\u4ECD\u53EF\u7528\uFF0C\u53EF\u80FD\u662F UDP \u88AB\u62E6": "HTTP \u5F80\u8FD4\u4ECD\u7136\u53EF\u7528\uFF0C\u53EF\u80FD\u53EA\u662F UDP \u88AB\u62E6",
+  "\u670D\u52A1\u4E0D\u53EF\u7528": "\u670D\u52A1\u4E0D\u53EF\u7528",
+  "\u670D\u52A1\u6062\u590D": "\u670D\u52A1\u6062\u590D",
+  "\u6574\u8F6E\u8BCA\u65AD\u5931\u8D25": "\u6574\u8F6E\u8BCA\u65AD\u5931\u8D25",
+  "\u8BCA\u65AD\u6062\u590D\u6B63\u5E38": "\u8BCA\u65AD\u6062\u590D\u6B63\u5E38"
 };
 var EN = {
   "\u6807\u9898": "Network Radar",
@@ -680,8 +802,35 @@ var EN = {
   "\u7ACB\u5373\u8BCA\u65AD": "Run diagnosis",
   "\u663E\u793A": "Show",
   "\u9690\u85CF": "Hide",
+  "\u70B9\u51FB\u590D\u5236": "Click to copy",
+  "AI": "AI",
   "\u5DF2\u590D\u5236": "Copied",
-  "\u590D\u5236\u5931\u8D25": "Copy failed"
+  "\u590D\u5236\u5931\u8D25": "Copy failed",
+  "\u5BFC\u51FA\u56FE": "PNG",
+  "\u5BFC\u51FAJSON": "JSON",
+  "\u5DF2\u5BFC\u51FA": "Exported",
+  "\u5BFC\u51FA\u5931\u8D25": "Export failed",
+  "TLS\u63E1\u624B": "TLS handshake",
+  "DNS\u7CFB\u7EDF": "DNS system",
+  "DNS\u516C\u5171": "DNS public",
+  "A\u8BB0\u5F55": "A records",
+  "\u4E00\u81F4": "match",
+  "\u4E0D\u4E00\u81F4": "differ",
+  "A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E": "CDN steering or poisoning \u2014 not proof",
+  "\u8FD1\u4F3C": "approx.",
+  "UDP443": "UDP 443",
+  "\u672A\u6D4B": "n/a",
+  "\u4E0D\u53EF\u7528": "unavailable",
+  "\u7AEF\u53E3\u88AB\u5360\u7528": (pid) => `6171 held by PID ${pid}`,
+  "\u7EAF\u51C0\u5206\u8DCC\u7834": "Purity dropped",
+  "\u7EAF\u51C0\u5206\u56DE\u5347": "Purity recovered",
+  "HTTP/3\u4FE1\u53F7\u6D88\u5931": "HTTP/3 signal lost",
+  "HTTP/3\u4FE1\u53F7\u6062\u590D": "HTTP/3 signal back",
+  "HTTP\u5F80\u8FD4\u4ECD\u53EF\u7528\uFF0C\u53EF\u80FD\u662F UDP \u88AB\u62E6": "Plain HTTP still works; only UDP may be blocked",
+  "\u670D\u52A1\u4E0D\u53EF\u7528": "Service down",
+  "\u670D\u52A1\u6062\u590D": "Service back",
+  "\u6574\u8F6E\u8BCA\u65AD\u5931\u8D25": "Diagnosis failed",
+  "\u8BCA\u65AD\u6062\u590D\u6B63\u5E38": "Diagnosis recovered"
 };
 var t = (key, ...args) => {
   const table = lang === "zh" ? ZH : EN;
@@ -689,9 +838,140 @@ var t = (key, ...args) => {
   return typeof value === "function" ? value(...args) : value;
 };
 
+// src/alerts.js
+var KEY = "net.alert.v1";
+var scoreOf = (snap) => {
+  const value = Number(snap.exit && snap.exit.purity);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+};
+var band = (score) => score === null ? null : score >= SCORE_GOOD ? 2 : score >= SCORE_WARN ? 1 : 0;
+var join = (names) => names.join(LANG() === "zh" ? "\u3001" : ", ");
+function factsOf(snap) {
+  const purity = scoreOf(snap);
+  return {
+    ok: true,
+    purity,
+    band: band(purity),
+    h3: Boolean(snap.quic && snap.quic.ok),
+    down: [...snap.media || [], ...snap.ai || []].filter((item) => !item.ok).map((item) => item.id)
+  };
+}
+function previous() {
+  try {
+    const value = JSON.parse(globalThis.localStorage.getItem(KEY));
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+}
+function remember(facts) {
+  try {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(facts));
+  } catch {
+  }
+}
+function send(title, body, tag) {
+  try {
+    new Notification(title, { body, tag, group: ALERT_GROUP });
+  } catch {
+  }
+}
+var serviceNames = (snap, ids) => join([...snap.media || [], ...snap.ai || []].filter((item) => ids.includes(item.id)).map((item) => item.name));
+function publish(prev, snap, enabled) {
+  const next = factsOf(snap);
+  if (!prev || !enabled) {
+    remember(next);
+    return next;
+  }
+  if (prev.ok === false && !prev.quiet) send(t("\u8BCA\u65AD\u6062\u590D\u6B63\u5E38"), `${t("\u7EAF\u51C0\u8BC4\u5206")} ${next.purity}`, `${ALERT_GROUP}:run`);
+  if (prev.band !== null && next.band !== null) {
+    if (prev.band > next.band) send(t("\u7EAF\u51C0\u5206\u8DCC\u7834"), `${prev.purity} \u2192 ${next.purity}`, `${ALERT_GROUP}:purity`);
+    else if (prev.band < next.band) send(t("\u7EAF\u51C0\u5206\u56DE\u5347"), `${prev.purity} \u2192 ${next.purity}`, `${ALERT_GROUP}:purity`);
+  }
+  if (prev.h3 && !next.h3) send(t("HTTP/3\u4FE1\u53F7\u6D88\u5931"), t("HTTP\u5F80\u8FD4\u4ECD\u53EF\u7528\uFF0C\u53EF\u80FD\u662F UDP \u88AB\u62E6"), `${ALERT_GROUP}:h3`);
+  else if (!prev.h3 && next.h3) send(t("HTTP/3\u4FE1\u53F7\u6062\u590D"), "", `${ALERT_GROUP}:h3`);
+  const broke = next.down.filter((id) => !prev.down.includes(id));
+  const fixed = prev.down.filter((id) => !next.down.includes(id));
+  if (broke.length) send(t("\u670D\u52A1\u4E0D\u53EF\u7528"), serviceNames(snap, broke), `${ALERT_GROUP}:service`);
+  if (fixed.length) send(t("\u670D\u52A1\u6062\u590D"), serviceNames(snap, fixed), `${ALERT_GROUP}:service`);
+  remember(next);
+  return next;
+}
+function publishFailure(prev, reason, enabled) {
+  if (!prev) {
+    remember({ ok: false, quiet: true, purity: null, band: null, h3: false, down: [] });
+    return;
+  }
+  if (prev.ok === false || !enabled) return;
+  send(t("\u6574\u8F6E\u8BCA\u65AD\u5931\u8D25"), String(reason || ""), `${ALERT_GROUP}:run`);
+  remember({ ...prev, ok: false });
+}
+
+// src/icons.js
+import { icons } from "https://esm.sh/lucide";
+import pLimit2 from "https://esm.sh/p-limit";
+var pascal = (name) => String(name).split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+var lucide = (name) => {
+  const node = icons[name] || icons[pascal(name)];
+  if (!node) return "";
+  const body = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")} />`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+};
+var API = "https://api.iconify.design";
+var ICONS_KEY = "net.icons.v1";
+var limit2 = pLimit2(4);
+var brand = {
+  netflix: "selfhst:netflix",
+  disney: "selfhst:disney-plus",
+  spotify: "selfhst:spotify",
+  tiktok: "selfhst:tiktok",
+  youtube: "selfhst:youtube",
+  prime: "selfhst:amazon-prime-video",
+  chatgpt: "selfhst:chatgpt",
+  claude: "selfhst:claude",
+  gemini: "selfhst:google-gemini",
+  deepseek: "selfhst:deepseek",
+  grok: "selfhst:grok",
+  perplexity: "selfhst:perplexity-ai"
+};
+var brandIds = Object.values(brand);
+var needsTile = (id) => id === "disney" || id === "grok";
+var svg = (name) => state.icons[name] || "";
+var src = (name) => {
+  const body = svg(name);
+  return body ? `data:image/svg+xml,${encodeURIComponent(body)}` : "";
+};
+async function preload(names) {
+  const missing = [...new Set(names.filter((n) => n && !state.icons[n]))];
+  if (!missing.length) return;
+  const sets = {};
+  for (const name of missing) {
+    const [set, icon] = name.split(":");
+    (sets[set] = sets[set] || []).push(icon);
+  }
+  await Promise.all(Object.keys(sets).map((set) => limit2(async () => {
+    try {
+      const res = await fetch(`${API}/${set}.json?icons=${sets[set].join(",")}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      for (const [name, icon] of Object.entries(data.icons || {})) {
+        const w = icon.width || data.width || 24;
+        const h2 = icon.height || data.height || 24;
+        state.icons[`${set}:${name}`] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h2}" width="${w}" height="${h2}">${icon.body}</svg>`;
+      }
+    } catch {
+    }
+  })));
+  try {
+    globalThis.localStorage.setItem(ICONS_KEY, JSON.stringify(state.icons));
+  } catch {
+  }
+}
+
 // src/store.js
 var CACHE_KEY = "net.snapshot.v1";
 var MASK_KEY = "net.masked.v1";
+var THEME_KEY = "net.theme.v1";
 var state = {
   snap: null,
   // 最近一次成功快照（失败时保留）
@@ -701,6 +981,8 @@ var state = {
   // 最近一次失败原因
   surge: null,
   // Surge 出站 { mode, node, protocol }
+  surgeHint: null,
+  // Surge API 不通时的端口占用 { pid, address }
   inputs: {},
   // 最近一次拿到的 inputs（render 可能没有 env）
   theme: "auto",
@@ -731,15 +1013,13 @@ if (cached && cached.snap && cached.snap.exit) {
 }
 state.masked = read(MASK_KEY, false);
 state.icons = read("net.icons.v1", {});
-try {
-  state.isDark = !!globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
-} catch {
-}
+state.isDark = read(THEME_KEY, false);
 var loading = () => state.status === "loading";
 var phase = () => state.snap ? "ready" : state.status === "error" ? "problem" : "loading";
 var isStale = () => !state.snap || Date.now() - state.lastLoadedAt > REFRESH_MS;
 var masked = () => state.masked || state.inputs.maskIP === true;
 var exitIP = () => state.snap ? masked() ? mask(state.snap.exit.ip) : state.snap.exit.ip : "";
+var alertsEnabled = () => state.inputs.alerts !== false;
 function toggleMask() {
   state.masked = !masked();
   write(MASK_KEY, state.masked);
@@ -753,16 +1033,62 @@ async function copy(text) {
     $metrix.toast(t("\u590D\u5236\u5931\u8D25"));
   }
 }
+var stamp = () => {
+  const now = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+};
+async function saveAs(name, data) {
+  const target = await $metrix.showSaveDialog({ defaultPath: name }).catch(() => $metrix.showSaveDialog({}));
+  if (!target) return;
+  await $metrix.writeFile(target, data);
+  await $metrix.showItemInFolder(target);
+  $metrix.toast(t("\u5DF2\u5BFC\u51FA"));
+}
+async function exportShot() {
+  try {
+    const png = await $metrix.panel.screenshot({ theme: state.isDark ? "dark" : "light", scale: 2 });
+    await saveAs(`net-radar-${stamp()}.png`, await png.arrayBuffer());
+  } catch {
+    $metrix.toast(t("\u5BFC\u51FA\u5931\u8D25"));
+  }
+}
+async function exportJson() {
+  try {
+    const report = {
+      schema: 2,
+      ts: Date.now(),
+      detectedAt: state.snap ? state.snap.ts : 0,
+      source: state.snap ? state.snap.src : "",
+      host: { appVersion: $metrix.appVersion, platform: $metrix.platform },
+      snapshot: state.snap,
+      surge: state.surge,
+      surgeHint: state.surgeHint,
+      error: state.error
+    };
+    await saveAs(`net-radar-${stamp()}.json`, JSON.stringify(report, null, 2));
+  } catch {
+    $metrix.toast(t("\u5BFC\u51FA\u5931\u8D25"));
+  }
+}
 var inflight = null;
+function schedule(ms) {
+  try {
+    $metrix.schedule(ms);
+  } catch {
+  }
+}
 async function readTheme(pref) {
   if (pref === "dark" || pref === "light") return pref === "dark";
   try {
-    return await $metrix.system("theme.isDark") === true;
+    const dark = await $metrix.system("theme.isDark") === true;
+    write(THEME_KEY, dark);
+    return dark;
   } catch {
     return state.isDark;
   }
 }
-async function load(env) {
+async function load(env, prev) {
   const inputs = env && env.inputs || state.inputs || {};
   state.inputs = inputs;
   state.theme = inputs.theme || "auto";
@@ -775,12 +1101,15 @@ async function load(env) {
   if (remote) {
     state.snap = remote;
   } else {
-    const [exit, local, localLat, globalLat, isQuic, network] = await Promise.all([
+    const [exit, local, localLat, globalLat, tls, h3, udp, dns, network] = await Promise.all([
       exitInfo(),
       localInfo(),
       latency(LOCAL_LATENCY),
       latency(GLOBAL_LATENCY),
-      quic(),
+      tlsHandshake(),
+      http3Signal(),
+      udp443(),
+      dnsCompare(),
       localNetwork()
     ]);
     const [media, ai] = await Promise.all([services(MEDIA, exit.cc), services(AI, exit.cc)]);
@@ -798,32 +1127,40 @@ async function load(env) {
         pubIp: local.ip,
         nat: nat(network.ip, exit.ip)
       },
-      lat: { proxy: globalLat, local: localLat },
-      quic: { ok: isQuic },
+      lat: { proxy: globalLat, local: localLat, tls },
+      dns,
+      quic: { ok: h3, udp },
       media,
       ai
     };
   }
   state.surge = null;
+  state.surgeHint = null;
   const key = inputs.surgeKey ? String(inputs.surgeKey).trim() : "";
   if (key) {
-    state.surge = await surgeInfo(String(inputs.surgeApi || "http://127.0.0.1:6171").trim().replace(/\/+$/, ""), key);
+    state.surge = await surgeInfo(String(inputs.surgeApi || `http://127.0.0.1:${SURGE_PORT}`).trim().replace(/\/+$/, ""), key);
     if (state.surge) state.snap.surge = state.surge;
+    else state.surgeHint = await portOwner(SURGE_PORT);
   }
   state.lastLoadedAt = Date.now();
   state.error = "";
   state.status = "ready";
   write(CACHE_KEY, { snap: state.snap, surge: state.surge, at: state.lastLoadedAt });
+  publish(prev, state.snap, alertsEnabled());
+  schedule(REFRESH_MS);
   const flags = [flag(state.snap.exit.cc), flag("CN")].filter(Boolean);
   await preload([...brandIds, ...flags]);
 }
 function refresh(env) {
   if (inflight) return inflight;
+  const prev = previous();
   state.status = "loading";
   $metrix.invalidate();
-  inflight = load(env).catch((e) => {
+  inflight = load(env, prev).catch((e) => {
     state.status = "error";
     state.error = String(e && e.message || e);
+    publishFailure(prev, state.error, alertsEnabled());
+    schedule(RETRY_MS);
   }).finally(() => {
     inflight = null;
     $metrix.invalidate();
@@ -833,6 +1170,10 @@ function refresh(env) {
 var reload = () => {
   void refresh();
 };
+function reloadSoon() {
+  schedule(RETRY_MS);
+  return refresh();
+}
 
 // src/ui/theme.js
 import htm from "https://esm.sh/htm";
@@ -867,6 +1208,7 @@ var c = (name) => PALETTE[name][state.isDark ? 1 : 0];
 var scoreColor = (n) => n >= SCORE_GOOD ? c("green") : n >= SCORE_WARN ? c("amber") : c("red");
 var riskColor = (r) => ({ \u4F4E\u98CE\u9669: c("green"), \u4E2D\u98CE\u9669: c("amber"), \u9AD8\u98CE\u9669: c("red") })[r] || c("dim");
 var latColor = (ms) => !ms ? c("red") : ms <= LAT_GOOD ? c("green") : ms <= LAT_WARN ? c("amber") : c("red");
+var dnsColor = (ms) => !ms ? c("red") : ms <= DNS_GOOD ? c("green") : ms <= DNS_WARN ? c("amber") : c("red");
 var Icon = (name, size, color, extra) => html`<Icon svg=${lucide(name)} width=${size} height=${size} fontSize=${size} textColor=${color} shrink=${0} ...${extra || {}} />`;
 var Remote = (name, width, height) => {
   const body = src(name);
@@ -926,6 +1268,12 @@ function IPField(label, value, options = {}) {
     </Column>`;
 }
 var NET_LABEL = (net) => t(net === "WiFi" ? "WiFi" : net === "\u4EE5\u592A\u7F51" ? "\u4EE5\u592A\u7F51" : net === "VPN" ? "VPN" : net);
+var HeaderAction = (icon, label, onClick) => html`
+  <Row gap=${4} alignItems="center" shrink=${0} padding=${[2, 5]} radius=${4} cursor="pointer"
+       hover=${{ background: c("subtle") }} onClick=${onClick}>
+    ${Icon(icon, 11, c("blue"))}
+    ${TX(label, { fontSize: 9.5, fontWeight: 600, textColor: c("blue"), singleLine: true })}
+  </Row>`;
 function Header() {
   const mode = state.surge && state.surge.mode || t("\u9ED8\u8BA4\u89C4\u5219");
   return html`
@@ -940,22 +1288,29 @@ function Header() {
           ${TX(t("\u526F\u6807\u9898"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
         </Column>
         <Spacer />
-        <Row gap=${8} alignItems="center">
+        <Row gap=${8} alignItems="center" shrink=${0}>
           ${Icon("crosshair", 11, c("dim"))}
           <Column gap=${1}>
             ${TX(t("\u5F53\u524D\u7B56\u7565"), { fontSize: 9, textColor: c("dim"), singleLine: true })}
-            ${TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 120 })}
+            ${state.surgeHint ? TX(t("\u7AEF\u53E3\u88AB\u5360\u7528", state.surgeHint.pid), { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 140, textColor: c("red") }) : TX(mode, { fontSize: 10.5, fontWeight: 600, singleLine: true, maxWidth: 120 })}
           </Column>
+        </Row>
+        <Row gap=${8} alignItems="center" shrink=${0}>
+          ${HeaderAction("download", t("\u5BFC\u51FA\u56FE"), exportShot)}
+          ${HeaderAction("file-text", t("\u5BFC\u51FAJSON"), exportJson)}
         </Row>
       </Row>
       <Box height=${1} background=${c("line")} fillWidth />
     </Column>`;
 }
 function LocalCard() {
-  const { local, exit } = state.snap;
+  const { local, exit, dns } = state.snap;
   const online = !!(local.ip || local.pubIp || exit.ip);
   const name = local.carrier || NET_LABEL(local.net);
   const flagName = /中国/.test(local.area || "") ? flag("CN") : "";
+  const systemMs = dns ? dns.system.ms : 0;
+  const publicMs = dns ? dns.public.ms : 0;
+  const match = dns ? dns.match : null;
   return Card(html`
     ${CardTitle("wifi", c("blue"), t("\u672C\u5730\u7F51\u7EDC"), online ? t("\u5DF2\u8FDE\u63A5") : t("\u79BB\u7EBF"), online ? c("green") : c("red"), online ? c("greenTint") : c("redTint"))}
     <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
@@ -977,18 +1332,27 @@ function LocalCard() {
       ${Field(t("IPv4/IPv6"), `${local.ip ? "\u2713" : "\u2715"} / ${local.v6 ? "\u2713" : "\u2715"}`, local.v6 ? c("green") : c("sub"))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${Field(t("DNS"), t("\u7CFB\u7EDF"))}
-      <Spacer grow=${1} />
+      ${Field(t("DNS\u7CFB\u7EDF"), dns ? systemMs ? systemMs + "ms" : t("\u8D85\u65F6") : t("\u4E0D\u53EF\u7528"), dns ? dnsColor(systemMs) : c("dim"))}
+      ${Field(t("DNS\u516C\u5171"), dns ? publicMs ? publicMs + "ms" : t("\u8D85\u65F6") : t("\u4E0D\u53EF\u7528"), dns ? dnsColor(publicMs) : c("dim"))}
+    </Row>
+    <Row gap=${8} fillWidth alignItems="center">
+      ${Field(t("A\u8BB0\u5F55"), match === null ? t("\u672A\u6D4B") : match ? t("\u4E00\u81F4") : t("\u4E0D\u4E00\u81F4"), match === null ? c("dim") : match ? c("green") : c("amber"))}
+      <Column gap=${1} grow=${1} basis=${0} minWidth=${0}>
+        ${TX(t("A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E"), { fontSize: 8, textColor: c("dim"), maxLines: 2 })}
+      </Column>
     </Row>`);
 }
 function ProxyCard() {
-  const { exit, lat, quic: quic2 } = state.snap;
+  const { exit, lat, quic } = state.snap;
   const score = Math.max(0, Math.min(100, exit.purity || 0));
   const node = prettyName(state.surge && state.surge.node || exit.city) || t("\u672A\u8BC6\u522B");
   const flagName = flag(exit.cc);
   const protocol = state.surge && state.surge.protocol || "";
   const ring = scoreColor(score);
   const p = score / 100;
+  const udp = quic.udp || null;
+  const udpLabel = !udp || udp.ok === null ? t("\u672A\u6D4B") : `${udp.ok ? "\u2713" : "\u2715"} ${t("\u8FD1\u4F3C")}`;
+  const udpTone = !udp || udp.ok === null ? c("dim") : udp.ok ? c("green") : c("amber");
   return Card(html`
     ${CardTitle("waypoints", c("purple"), t("\u5F53\u524D\u4EE3\u7406"), exit.ip ? t("\u8FDE\u63A5\u6B63\u5E38") : t("\u65E0\u51FA\u53E3"), exit.ip ? c("green") : c("red"), exit.ip ? c("greenTint") : c("redTint"))}
     <Row gap=${8} alignItems="center" fillWidth padding=${[6, 0, 8, 0]}>
@@ -1016,8 +1380,12 @@ function ProxyCard() {
       ${Field(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + "ms" : t("\u8D85\u65F6"), latColor(lat.proxy))}
     </Row>
     <Row gap=${8} fillWidth>
+      ${Field(t("TLS\u63E1\u624B"), lat.tls ? lat.tls + "ms" : t("\u672A\u6D4B"), lat.tls ? latColor(lat.tls) : c("dim"))}
       ${Field("NAT", state.snap.local.nat || "\u2014", state.snap.local.nat === "Open" ? c("green") : c("amber"))}
-      ${Field(t("UDP/QUIC"), quic2.ok ? "\u2713 / \u2713" : "\u2715 / \u2715", quic2.ok ? c("green") : c("amber"))}
+    </Row>
+    <Row gap=${8} fillWidth>
+      ${Field(t("UDP443"), udpLabel, udpTone)}
+      ${Field("HTTP/3", quic.ok ? "\u2713" : "\u2715", quic.ok ? c("green") : c("amber"))}
     </Row>
     <Row gap=${8} fillWidth>
       ${Field(t("\u534F\u8BAE"), protocol || "\u2014", protocol ? c("teal") : c("dim"))}
@@ -1183,7 +1551,7 @@ var metrics = (v) => h(
   h("Spacer"),
   metric(t("\u76F4\u8FDE"), v.s.lat.local ? v.s.lat.local + "ms" : t("\u8D85\u65F6"), latTone(v.s.lat.local)),
   h("Spacer"),
-  metric("QUIC", v.s.quic.ok ? "\u2713" : "\u2715", v.s.quic.ok ? "success" : "error")
+  metric("HTTP/3", v.s.quic.ok ? "\u2713" : "\u2715", v.s.quic.ok ? "success" : "error")
 );
 var serviceList = (title, items) => h(
   "Column",
@@ -1225,7 +1593,7 @@ function small(v) {
     h(
       "Row",
       { gap: 10 },
-      TX2(`QUIC ${s.quic.ok ? "\u2713" : "\u2715"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
+      TX2(`HTTP/3 ${s.quic.ok ? "\u2713" : "\u2715"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
       TX2(`${t("\u76F4\u8FDE")} ${s.lat.local || "\u2014"}ms`, { fontSize: 9, color: "secondary" })
     )
   );
@@ -1320,7 +1688,7 @@ var Meter = (label, value, ratio, color) => html`
   </Row>`;
 function expanded() {
   const s = state.snap;
-  const { exit, lat, quic: quic2, media, ai } = s;
+  const { exit, lat, quic, media, ai } = s;
   const node = prettyName(state.surge && state.surge.node || exit.city) || t("\u672A\u8BC6\u522B");
   const flagName = flag(exit.cc);
   const mediaOk = media.filter((i) => i.ok).length;
@@ -1343,7 +1711,7 @@ function expanded() {
       ${Meter(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + " ms" : t("\u8D85\u65F6"), ratio(lat.proxy), latTone2(lat.proxy))}
       ${Meter(t("\u76F4\u8FDE"), lat.local ? lat.local + " ms" : t("\u8D85\u65F6"), ratio(lat.local), latTone2(lat.local))}
       ${Meter(t("\u7EAF\u51C0\u8BC4\u5206"), String(exit.purity), exit.purity / 100, scoreTone2(exit.purity))}
-      ${Meter("UDP/QUIC", quic2.ok ? "\u2713" : "\u2715", quic2.ok ? 1 : 0, quic2.ok ? "success" : "warning")}
+      ${Meter("UDP/QUIC", quic.ok ? "\u2713" : "\u2715", quic.ok ? 1 : 0, quic.ok ? "success" : "warning")}
       ${Meter(t("\u5A92\u4F53"), `${mediaOk}/${media.length}`, mediaOk / media.length, mediaOk === media.length ? "success" : "warning")}
       ${Meter("AI", `${aiOk}/${ai.length}`, aiOk / ai.length, aiOk === ai.length ? "success" : "warning")}
     </Column>`;
@@ -1377,8 +1745,11 @@ var main_default = {
     return { tray: tray(), panel: panel(), widget: widget(), notch: notch() };
   },
   async event(name, payload) {
-    if (name === "system" && payload && payload.type === "network.change") return reload();
-    if (name === "lifecycle" && payload && payload.type === "expand" && !loading() && isStale()) return reload();
+    const type = payload && payload.type;
+    if (name === "system" && type === "network.change") return reloadSoon();
+    if (name === "system" && type === "power.resume") return reload();
+    if (name === "system" && type === "notification.click") return $metrix.togglePanel();
+    if (name === "lifecycle" && type === "expand" && !loading() && isStale()) return reload();
     if (name === "outputs") $metrix.invalidate();
   }
 };

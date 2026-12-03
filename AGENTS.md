@@ -7,7 +7,8 @@
 ```
 src/
 ├─ main.js        Worker 入口：scheduled / render / event
-├─ store.js       状态与三个状态机（fetch / mask / icons）
+├─ store.js       状态与四个状态机（fetch / mask / icons / alerts）
+├─ alerts.js      阈值告警：基线快照 + 只在变化时发通知
 ├─ net.js         取数：ofetch + p-limit + ufo
 ├─ format.js      文本归一（纯函数，无状态）
 ├─ icons.js       lucide 内联图标 + Iconify 远程图标缓存
@@ -33,6 +34,7 @@ src/
 | phase | 派生 | `ready` / `loading` / `problem` | 有 `snap` 就是 ready（错误降级为横幅），没有才整屏 loading / problem |
 | mask | `masked` | `true` / `false` | 出口 IP 打码，localStorage 持久化；`inputs.maskIP` 只做初值 |
 | icons | `icons` | 命中 / 未命中 | Iconify SVG 缓存，按图标集批量拉取 |
+| alerts | localStorage `net.alert.v1` | 基线 / 当前 | 整轮成败、纯净分档位、HTTP/3 信号、服务可用性；只在变化时通知 |
 
 ## 依赖策略
 
@@ -45,6 +47,8 @@ src/
 | `es-toolkit` | 主包 15s 预算内加载不完；子路径 `es-toolkit/chunk` 返回 404 |
 | `date-fns` | 冷启动 6.2s（按子路径导入 `formatDistanceToNow`），会吃掉整个 hook 预算 |
 
+宿主的套接字模块（`cloudflare:sockets`、`node:dgram`）只能**用变量做 specifier 动态 import**：写成字面量时 esbuild 会因为解析不到而构建失败，所以 `net.js` 里统一走 `hostModule()` 包一层，拿到 null 就降级。
+
 ## 构建与校验
 
 ```sh
@@ -56,13 +60,16 @@ pnpm check      # XML、脚本语法、与 src/ 构建一致
 ## 宿主能力边界（都是实测踩出来的）
 
 - **没有 shell**：读不到 `/etc/resolv.conf`（macOS 上是空壳）和 DHCP 租约，网关与 DNS 服务器地址不可得。卡片显示内网 IP，DNS 固定显示「系统」。
-- **`$metrix.dns` 在本版宿主不可用**：即使照官方 uping 的写法声明 `<dns>` 与 `apis="dns"`，`caniuse("dns")` 仍是 false。不要再尝试用它探测 DNS 出口。
+- **DNS 要声明三样才有**：`apis="dns"` + `<dns name="域名" />`（系统解析）+ `<dns name="域名" server="1.1.1.1:53" />`（指定服务器）。`$metrix.dns.lookup / resolve / reverse` 都按 (name, server) 授权；宿主没有时 `net.js` 返回 null，面板显示「不可用」，不要当成失败。
+- **套接字只按清单放行**：`<network origin="tls://host:443" />` / `udp://host:port` 与 `src/constants.js` 的 `TLS_TARGETS` / `UDP_TARGETS` 一一对应，由 `build.mjs` 生成并审计，不许通配。拨号 10s、每 Worker 4 连接，`udp://` 只走 DIRECT（代理下宿主直接报 UDP unavailable）。QUIC 握手做不了（crypto 只有 digest/HMAC），UDP 443 只能发未知版本长头包等回包，属于**近似**。
 - **Iconify 名会走宿主代理**（`api.unisvg.com`），偶发 403。所以品牌与国旗改成自己拉 `api.iconify.design` 的批量接口（单图端点会 429），缓存进 localStorage，用 `Image` + data URI 渲染。
 - **自定义请求头会炸**：带 `User-Agent` / `Cache-Control` 的 fetch 直接抛错，只能传 `Accept`。
 - **fetch 并发上限 4**：超出的排队，所以超时计时必须从拿到槽位后开始（`p-limit` 包住整个请求）。
 - **`Progress` 用 `textColor` 着色**，`color` 是不存在的属性。
 - **系统小组件只接受内联 SVG**：`Icon` 只认 `svg`，`Image` 用 `src` + data URI；不接受 `tw`、回调、`grow`、`height` 等面板属性。
 - **htm 里 `undefined` 会被当成属性值**：条件属性用 `...${{ k: v }}` 展开，不要写 `: undefined`。
+- **通知要 tag + group**：`new Notification(title, { tag, group: "net-radar" })`，同 tag 会互相替换，正好用来去重。
+- **`panel.screenshot` 默认给 Blob**（`output:"file"` 才给路径）；另存走 `showSaveDialog` → `writeFile` → `showItemInFolder`，路径必须由对话框授权。
 - **`redirect: "manual"`** 让 3xx 也算可达（与原脚本「状态码 < 500 即用」一致），同时避免跟随跨域重定向逐层消耗网络权限。
 
 ## 面板布局
@@ -73,9 +80,11 @@ pnpm check      # XML、脚本语法、与 src/ 构建一致
 | --- | --- | --- |
 | 1 | 公网 IP（直连出口，可复制） | 出口 IP（可复制 + 隐藏/显示） |
 | 1 | 直连延迟 | 延迟 |
-| 2 | 内网 IP（可复制） | NAT |
-| 2 | IPv4 / IPv6 | UDP / QUIC |
-| 3 | DNS | 协议 |
+| 2 | 内网 IP（可复制） | TLS 握手 |
+| 2 | IPv4 / IPv6 | NAT |
+| 3 | DNS（系统 / 公共） | UDP 443（近似） |
+| 3 | A 记录是否一致 | HTTP/3 信号 |
+| 4 | 一致/不一致的说明文案 | 协议 |
 
 ## 截图
 

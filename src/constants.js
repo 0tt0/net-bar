@@ -25,10 +25,39 @@ export const LOCAL_LATENCY = [
   "https://www.qq.com/favicon.ico",
 ];
 
+// HTTP/3 信号：宿主 fetch 协商到 h3 时 trace 里是 http=h3，只是「HTTP/3 可用」的信号，
+// 不等于 UDP 443 没被封（见 UDP_TARGETS 的近似探测）。
 export const QUIC_TRACE = [
   "https://cloudflare-quic.com/cdn-cgi/trace",
   "https://www.cloudflare.com/cdn-cgi/trace",
 ];
+
+// TLS 握手：真实 TCP+TLS 握手耗时，与上面的 HTTP 往返延迟分开看。
+// build.mjs 据此生成 <network origin="tls://host:443"> 权限，改这里就够。
+export const TLS_PORT = 443;
+export const TLS_TARGETS = ["cp.cloudflare.com", "www.google.com"];
+export const TLS_TIMEOUT = 3000;
+
+// UDP 443 近似探测：发一个未分配版本的 QUIC 长头包，收到任意回包就算「UDP 443 未被封」。
+// 只能走直连；宿主经代理时必然失败（宿主自己报 UDP is unavailable through the selected proxy）。
+export const UDP_TARGETS = [{ host: "cloudflare-quic.com", port: 443 }];
+export const UDP_TIMEOUT = 2500;
+
+// DNS 对照：系统解析 vs 1.1.1.1:53，比较耗时与 A 记录是否一致。
+// build.mjs 据此生成 <dns name=…> 权限。
+export const DNS_QUERY = { name: "cp.cloudflare.com", server: "1.1.1.1:53" };
+export const DNS_TIMEOUT = 4000;
+export const DNS_GOOD = 80;
+export const DNS_WARN = 250;
+
+// 省电自适应：连续成功 15m 一轮，失败 / 切网后 60s 补测
+export const RETRY_MS = 60_000;
+
+// 告警：同一 group 聚在一起，tag 去重（同 tag 的通知会互相替换）
+export const ALERT_GROUP = "net-radar";
+
+// Surge HTTP API 默认端口：不通时用它查占用者
+export const SURGE_PORT = 6171;
 
 export const MEDIA = [
   { id: "netflix", name: "Netflix", url: "https://www.netflix.com/title/81215567" },

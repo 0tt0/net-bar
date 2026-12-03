@@ -63,7 +63,7 @@ const metrics = v => h("Row", { gap: 10, alignItems: "center" },
   h("Spacer"),
   metric(t("直连"), v.s.lat.local ? v.s.lat.local + "ms" : t("超时"), latTone(v.s.lat.local)),
   h("Spacer"),
-  metric("QUIC", v.s.quic.ok ? "✓" : "✕", v.s.quic.ok ? "success" : "error"));
+  metric("HTTP/3", v.s.quic.ok ? "✓" : "✕", v.s.quic.ok ? "success" : "error"));
 
 const serviceList = (title, items) => h("Column", { gap: 6, alignItems: "start" },
   TX(`${title} ${items.filter(i => i.ok).length}/${items.length}`, { fontSize: 10, fontWeight: 600, color: "secondary" }),
@@ -91,7 +91,7 @@ function small(v) {
       TX(`${t("媒体")} ${v.mediaOk}/${s.media.length}`, { fontSize: 9, color: "secondary" }),
       TX(`${t("AI")} ${v.aiOk}/${s.ai.length}`, { fontSize: 9, color: "secondary" })),
     h("Row", { gap: 10 },
-      TX(`QUIC ${s.quic.ok ? "✓" : "✕"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
+      TX(`HTTP/3 ${s.quic.ok ? "✓" : "✕"}`, { fontSize: 9, fontWeight: 600, color: s.quic.ok ? "success" : "error" }),
       TX(`${t("直连")} ${s.lat.local || "—"}ms`, { fontSize: 9, color: "secondary" })));
 }
 
