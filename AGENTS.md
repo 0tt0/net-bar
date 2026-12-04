@@ -57,6 +57,8 @@ pnpm build      # src/ → net.bar
 pnpm check      # XML、脚本语法、与 src/ 构建一致
 ```
 
+- `pnpm-workspace.yaml` 的 `allowBuilds: esbuild` 是 pnpm 12 的构建脚本授权；`package.json` 里的 `pnpm.onlyBuiltDependencies` 在 pnpm 12 已被忽略（实测打 WARN），不要再往 package.json 里加。
+
 ## 宿主能力边界（都是实测踩出来的）
 
 - **没有 shell**：读不到 `/etc/resolv.conf`（macOS 上是空壳）和 DHCP 租约，网关与 DNS 服务器地址不可得。卡片显示内网 IP，DNS 固定显示「系统」。
