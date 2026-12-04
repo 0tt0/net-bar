@@ -19,25 +19,28 @@ export const TX = (text, props) => ({ type: "Text", props: { text: String(text ?
 // ---------------------------------------------------------------------------
 // 色板：浅 / 深两套，跟随宿主外观
 // ---------------------------------------------------------------------------
+// 深色一列按 WCAG AA（小字 ≥4.5:1，图标/大字 ≥3:1）校过对比度：
+//   面板里大量 9pt 标签用 dim，原来的 #7B7B84 在卡片上只有 2.91:1，几乎读不出来。
+//   window 也压暗了一档（#2F2F36 → #26262C），让卡片与底不再是 1.09:1 的「糊成一片」。
 const PALETTE = {
-  window: ["#FAFAFC", "#2F2F36"],
-  card: ["#FFFFFF", "#35353A"],
-  line: ["#3C3C4329", "#FFFFFF12"],
+  window: ["#F2F2F6", "#26262C"],
+  card: ["#FFFFFF", "#32323A"],
+  line: ["#3C3C4333", "#FFFFFF1F"],
   text: ["#1C1C1E", "#F5F5F7"],
   sub: ["#5D5D66", "#A6A6AE"],
-  dim: ["#82828A", "#7B7B84"],
+  dim: ["#6E6E76", "#9A9AA3"],
   green: ["#16803C", "#32D74B"],
   amber: ["#A15C00", "#FF9F0A"],
-  red: ["#D72638", "#FF453A"],
-  blue: ["#0066CC", "#0A84FF"],
-  purple: ["#7C3AED", "#BF5AF2"],
+  red: ["#D72638", "#FF6B60"],
+  blue: ["#0066CC", "#4C9FFF"],
+  purple: ["#7C3AED", "#CE87FF"],
   teal: ["#007E8A", "#40CBE0"],
-  subtle: ["#3C3C4312", "#FFFFFF14"],
-  blueTint: ["#0066CC1A", "#0A84FF29"],
+  subtle: ["#3C3C4312", "#FFFFFF1A"],
+  blueTint: ["#0066CC1A", "#4C9FFF29"],
   greenTint: ["#16803C1A", "#32D74B29"],
-  redTint: ["#D7263A1A", "#FF453A29"],
-  ringTrack: ["#3C3C4329", "#FFFFFF24"],
-  footer: ["#3C3C430A", "#00000029"],
+  redTint: ["#D7263A1A", "#FF6B6029"],
+  ringTrack: ["#3C3C4329", "#FFFFFF26"],
+  footer: ["#3C3C430A", "#00000033"],
 };
 export const c = name => PALETTE[name][state.isDark ? 1 : 0];
 
