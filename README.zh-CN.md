@@ -1,57 +1,63 @@
-# Net Bar（网络诊断雷达）
+# 网络诊断雷达 Net Bar
 
 [English](README.md) · **简体中文**
 
-出口 IP 的纯净度、代理与直连延迟、QUIC、12 个流媒体与 AI 服务的可用性，一眼看完。装在你的菜单栏、刘海和桌面小组件里。
+出口 IP 纯净度、代理与直连延迟、QUIC，以及 12 个流媒体与 AI 服务是否可用——都在菜单栏、刘海和桌面小组件里。
 
-数据来源与判定规则移植自 Scripting 小组件「网络诊断雷达」，界面按 Metrix.Bar 的原生组件重做。
+<img src="docs/panel-zh-dark.webp" width="560" alt="看板：本机网络与代理两张卡、流媒体与 AI 服务网格、页脚的运营商与纯净度">
+
+[Metrix.Bar](https://metrix.bar) 看板，从 Scripting 小组件「网络诊断雷达」改写：数据来源与评分规则不变，界面用 Metrix.Bar 的原生组件重新搭。
 
 ## 安装
 
-下载后双击，Metrix.Bar 会直接导入。
+打开下面的链接，再打开下载到的文件即可——Metrix.Bar 能直接导入 `.bar` 看板。
 
 - [`net.bar`](net.bar)
 
-## 三套界面
+## 三个表面
 
-**看板**：顶栏给出当前策略；左卡是本地网络（公网 IP、内网 IP、直连延迟、IPv4/IPv6、DNS），右卡是当前代理（出口 IP、延迟、NAT、UDP/QUIC、协议）；两张卡的字段逐格对应，两个 IP 在同一行；下面是流媒体与 AI 两个服务网格，底部一条 ISP / 属性类型 / 纯净评分 / 风险等级。
+**看板**——页眉是策略；左边本机网络（公网 IP、内网 IP、直连延迟、IPv4/IPv6、DNS），右边代理（出口 IP、延迟、NAT、UDP/QUIC、协议），两张卡逐字段对齐、两个 IP 在同一行；下面是流媒体与 AI 服务网格；页脚是运营商、IP 类型、纯净度与风险。
 
-![看板](docs/panel-zh-dark.webp)
-
-**刘海**：岛内是雷达图标 + 纯净分，悬停或点击展开为带进度条的明细。
+**刘海**——岛里是雷达图标与纯净度分数，悬停或点击展开各项读数。
 
 ![刘海](docs/notch-expanded.webp)
 
-**系统小组件**：小 / 中 / 大三档，大号带 12 个服务的完整列表。
+**小组件**——小、中、大三档，大号会列出全部 12 个服务。
 
 ![小组件](docs/widget-medium.webp)
 
-## 用起来
+## 怎么用
 
-- **点出口 IP 复制**，右侧「隐藏 / 显示」切换打码，选择会记住。
-- 内网 IP 同样点击复制。
-- 每 15 分钟自动诊断；换网络、打开面板时数据过期、或点托盘菜单「立即诊断」（⌘R）都会重测。
-- 诊断失败时保留上一次结果，并提示是旧数据。
-- 状态变化才发通知（纯净分跌破、HTTP/3 信号消失、服务由通变不通、整轮失败），恢复也会提示；顶栏可把面板存成分享图 PNG，或把整轮诊断存成诊断 JSON。
+- **点出口 IP 即可复制。** 旁边的隐藏/显示开关记住你的选择；内网 IP 也是点一下就复制。
+- 每 15 分钟诊断一次；网络变化时、打开面板且数据过期时、以及从托盘菜单或 `⌘R` 手动触发时也会诊断。
+- 某次诊断失败会保留上一次结果并明确提示。
+- 变化通知只在真的发生变化时发（纯净度档位下降、HTTP/3 信号丢失、某服务不可用、诊断失败），恢复时也会说明。
+- 页眉可以把面板导出成 PNG，或把整份诊断导出成 JSON。
 
 ## 设置
 
-| 项 | 说明 |
+| 设置项 | 说明 |
 | --- | --- |
-| 配色 | 跟随宿主，或强制浅色 / 深色 |
-| IP 打码 | 出口 IP 默认是否打码（面板上的切换优先） |
-| 远程快照地址 | 可选。填 Surge 版脚本 SYNC 出来的 JSON，优先读它（可按策略组分别打点） |
-| Surge HTTP API + x-key | 可选。读出站模式、当前节点与协议 |
+| 外观 | 跟随宿主，或强制浅色 / 深色 |
+| IP 打码 | 隐藏出口 IP 的默认值（面板里的开关优先） |
+| 远程快照 URL | 可选。Surge 版雷达同步出来的 JSON，用分策略结果替代本机诊断 |
+| Surge HTTP API + x-key | 可选。拿到实时出站模式、当前节点与协议 |
 
-## 数据与限制
+## 隐私
 
-- 出口信息合并 ip-api、ipwho.is、ipapi.is、ipinfo 四源，评分与风险算法与原脚本一致。
-- 服务可用性沿用原脚本规则：HTTP 状态码 < 500 即算可用。
-- 延迟是 HTTP 往返；面板另给一条真实 **TLS 握手**耗时，还有一个 **DNS 对照**：系统解析 vs 1.1.1.1:53，连 A 记录是否一致一起看（不一致可能是 CDN 调度或污染，不等于一定被污染）。
-- QUIC 只是近似：**UDP 443** 用未知版本的 QUIC 包探一下（收到回包 = 未被封，没回包也可能只是服务端不应答），与 `cdn-cgi/trace` 的 HTTP/3 信号并列显示、互不覆盖。Metrix.Bar 自己走 HTTP/SOCKS 系统代理时 UDP 必然失败，只有 TUN / VPN 类接管时才有意义。
+- **不向我们发送任何东西。** 看板只访问公开的 IP 信息源、它要检测的那些服务，以及你自己配置的 Surge 端点。
+- **IP 只留在本机**，除非你手动关掉打码或自己导出诊断结果。
+- **不用账号，没有埋点。**
 
-## 致谢
+## 注意事项
 
-诊断逻辑与排版移植自 [ByteValley/NetTool](https://github.com/ByteValley/NetTool) 的 Scripting 小组件[「网络诊断雷达」](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2FByteValley%2FNetTool%2Fraw%2Fmain%2FScripting%2FRelease%2F%E7%BD%91%E7%BB%9C%E8%AF%8A%E6%96%AD%E9%9B%B7%E8%BE%BE.scripting%22%5D)。与所列任何服务均无关联。
+- QUIC 只是近似判断：UDP 443 发的是未知版本 QUIC 包，没有回包也可能只是服务器安静。另外，Metrix.Bar 走 HTTP/SOCKS 系统代理时 UDP 必然失败，需要 TUN/VPN 环境这个数字才有意义。
+- macOS 上读不到网关与 DNS 服务器地址，卡片用内网 IP 加固定的「系统」DNS 标签代替。
+- DNS 记录不一致可能是 CDN 调度而不是投毒——面板只报差异，不下结论。
+- 每个数字背后的数据来源、评分规则与宿主限制都写在 [AGENTS.md](AGENTS.md) 里。
+
+## 来源
+
+诊断逻辑与布局移植自 [ByteValley/NetTool](https://github.com/ByteValley/NetTool)——即原 Scripting 小组件[「网络诊断雷达」](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2FByteValley%2FNetTool%2Fraw%2Fmain%2FScripting%2FRelease%2F%E7%BD%91%E7%BB%9C%E8%AF%8A%E6%96%AD%E9%9B%B7%E8%BE%BE.scripting%22%5D)。与所列的任何服务均无关联。
 
 [Apache-2.0](LICENSE)
