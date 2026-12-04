@@ -58,7 +58,7 @@
   </permissions>
 
   <inputs>
-    <input name="maskIP" type="bool" default="false" label="IP 打码"
+    <input name="maskIP" type="bool" default="true" label="IP 打码"
            help="显示时把 IP 中间两段换成 *（仅影响面板/小组件上的出口 IP）。">
       <locale lang="en" label="Mask IP" help="Replace the middle two octets of the exit IP with * in the panel and widgets." />
     </input>
@@ -733,7 +733,6 @@ var ZH = {
   "A\u8BB0\u5F55": "A \u8BB0\u5F55",
   "\u4E00\u81F4": "\u4E00\u81F4",
   "\u4E0D\u4E00\u81F4": "\u4E0D\u4E00\u81F4",
-  "A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E": "\u53EF\u80FD\u662F CDN \u8C03\u5EA6\u6216\u6C61\u67D3\uFF0C\u975E\u5B9A\u8BBA",
   "\u8FD1\u4F3C": "\u8FD1\u4F3C",
   "UDP443": "UDP 443",
   "\u672A\u6D4B": "\u672A\u6D4B",
@@ -817,7 +816,6 @@ var EN = {
   "A\u8BB0\u5F55": "A records",
   "\u4E00\u81F4": "match",
   "\u4E0D\u4E00\u81F4": "differ",
-  "A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E": "CDN steering or poisoning \u2014 not proof",
   "\u8FD1\u4F3C": "approx.",
   "UDP443": "UDP 443",
   "\u672A\u6D4B": "n/a",
@@ -1019,7 +1017,8 @@ var loading = () => state.status === "loading";
 var phase = () => state.snap ? "ready" : state.status === "error" ? "problem" : "loading";
 var isStale = () => !state.snap || Date.now() - state.lastLoadedAt > REFRESH_MS;
 var masked = () => state.masked || state.inputs.maskIP === true;
-var exitIP = () => state.snap ? masked() ? mask(state.snap.exit.ip) : state.snap.exit.ip : "";
+var exitIP = () => state.snap ? showIP(state.snap.exit.ip) : "";
+var showIP = (ip) => masked() ? mask(ip) : clean(ip);
 var alertsEnabled = () => state.inputs.alerts !== false;
 function toggleMask() {
   state.masked = !masked();
@@ -1067,7 +1066,8 @@ async function exportJson() {
       surgeHint: state.surgeHint,
       error: state.error
     };
-    await saveAs(`net-radar-${stamp()}.json`, JSON.stringify(report, null, 2));
+    const body = masked() ? JSON.stringify(report, (key, value) => typeof value === "string" ? showIP(value) : value, 2) : JSON.stringify(report, null, 2);
+    await saveAs(`net-radar-${stamp()}.json`, body);
   } catch {
     $metrix.toast(t("\u5BFC\u51FA\u5931\u8D25"));
   }
@@ -1325,11 +1325,11 @@ function LocalCard() {
       </Column>
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("\u516C\u7F51IP"), local.pubIp)}
+      ${IPField(t("\u516C\u7F51IP"), showIP(local.pubIp))}
       ${Field(t("\u76F4\u8FDE\u5EF6\u8FDF"), state.snap.lat.local ? state.snap.lat.local + "ms" : t("\u8D85\u65F6"), latColor(state.snap.lat.local))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("\u5185\u7F51IP"), local.ip)}
+      ${IPField(t("\u5185\u7F51IP"), showIP(local.ip))}
       ${Field(t("IPv4/IPv6"), `${local.ip ? "\u2713" : "\u2715"} / ${local.v6 ? "\u2713" : "\u2715"}`, local.v6 ? c("green") : c("sub"))}
     </Row>
     <Row gap=${8} fillWidth>
@@ -1338,9 +1338,6 @@ function LocalCard() {
     </Row>
     <Row gap=${8} fillWidth alignItems="center">
       ${Field(t("A\u8BB0\u5F55"), match === null ? t("\u672A\u6D4B") : match ? t("\u4E00\u81F4") : t("\u4E0D\u4E00\u81F4"), match === null ? c("dim") : match ? c("green") : c("amber"))}
-      <Column gap=${1} grow=${1} basis=${0} minWidth=${0}>
-        ${TX(t("A\u8BB0\u5F55\u5DEE\u5F02\u8BF4\u660E"), { fontSize: 8, textColor: c("dim"), maxLines: 2 })}
-      </Column>
     </Row>`);
 }
 function ProxyCard() {
@@ -1377,7 +1374,7 @@ function ProxyCard() {
       </Box>
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("\u51FA\u53E3IP"), exitIP(), { copy: exit.ip, mask: true })}
+      ${IPField(t("\u51FA\u53E3IP"), exitIP(), { copy: exitIP(), mask: true })}
       ${Field(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + "ms" : t("\u8D85\u65F6"), latColor(lat.proxy))}
     </Row>
     <Row gap=${8} fillWidth>
@@ -1526,7 +1523,8 @@ function view() {
     node: prettyName(state.surge && state.surge.node || e.city) || t("\u672A\u8BC6\u522B"),
     place: e.city || e.cc || t("\u672A\u8BC6\u522B"),
     flagName: flag(e.cc),
-    ip: e.ip,
+    ip: exitIP(),
+    // 小组件也是常驻可见面：打码开关打开时同样掩码
     mediaOk: s.media.filter((i) => i.ok).length,
     aiOk: s.ai.filter((i) => i.ok).length
   };
@@ -1708,7 +1706,7 @@ function expanded() {
         ${TX(`${t("\u7EAF\u51C0")} ${exit.purity}`, { fontSize: 12, fontWeight: 700, textColor: scoreTone2(exit.purity), singleLine: true })}
         ${TX(t(exit.risk), { fontSize: 11, textColor: riskTone2(exit.risk), singleLine: true })}
       </Row>
-      ${TX(`${exit.ip || t("\u65E0\u51FA\u53E3")} \xB7 ${t("\u5EF6\u8FDF")} ${lat.proxy || t("\u8D85\u65F6")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true })}
+      ${TX(`${exitIP() || t("\u65E0\u51FA\u53E3")} \xB7 ${t("\u5EF6\u8FDF")} ${lat.proxy || t("\u8D85\u65F6")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true })}
       ${Meter(t("\u5EF6\u8FDF"), lat.proxy ? lat.proxy + " ms" : t("\u8D85\u65F6"), ratio(lat.proxy), latTone2(lat.proxy))}
       ${Meter(t("\u76F4\u8FDE"), lat.local ? lat.local + " ms" : t("\u8D85\u65F6"), ratio(lat.local), latTone2(lat.local))}
       ${Meter(t("\u7EAF\u51C0\u8BC4\u5206"), String(exit.purity), exit.purity / 100, scoreTone2(exit.purity))}

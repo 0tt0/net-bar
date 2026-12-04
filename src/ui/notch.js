@@ -3,7 +3,7 @@
 
 import { SCORE_GOOD, SCORE_WARN, LAT_GOOD, LAT_WARN, TITLE } from "../constants.js";
 import { flag, prettyName } from "../format.js";
-import { state } from "../store.js";
+import { exitIP, state } from "../store.js";
 import { Icon, Remote, TX, html } from "./theme.js";
 import { t } from "../i18n.js";
 import { clockLabel } from "../time.js";
@@ -43,7 +43,7 @@ function expanded() {
         ${TX(`${t("纯净")} ${exit.purity}`, { fontSize: 12, fontWeight: 700, textColor: scoreTone(exit.purity), singleLine: true })}
         ${TX(t(exit.risk), { fontSize: 11, textColor: riskTone(exit.risk), singleLine: true })}
       </Row>
-      ${TX(`${exit.ip || t("无出口")} · ${t("延迟")} ${lat.proxy || t("超时")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true })}
+      ${TX(`${exitIP() || t("无出口")} · ${t("延迟")} ${lat.proxy || t("超时")}ms`, { fontSize: 11, textColor: "textMuted", singleLine: true })}
       ${Meter(t("延迟"), lat.proxy ? lat.proxy + " ms" : t("超时"), ratio(lat.proxy), latTone(lat.proxy))}
       ${Meter(t("直连"), lat.local ? lat.local + " ms" : t("超时"), ratio(lat.local), latTone(lat.local))}
       ${Meter(t("纯净评分"), String(exit.purity), exit.purity / 100, scoreTone(exit.purity))}

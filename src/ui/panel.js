@@ -4,7 +4,7 @@
 import { PAD, TITLE, W } from "../constants.js";
 import { area, flag, prettyName } from "../format.js";
 import { brand, brandIds, needsTile } from "../icons.js";
-import { copy, exitIP, exportJson, exportShot, loading, masked, phase, reload, state, toggleMask } from "../store.js";
+import { copy, exitIP, exportJson, exportShot, loading, masked, phase, reload, showIP, state, toggleMask } from "../store.js";
 import { Card, CardTitle, Copyable, Field, Flag, Icon, Remote, Tag, TX, c, dnsColor, html, latColor, riskColor, scoreColor } from "./theme.js";
 import { t } from "../i18n.js";
 
@@ -92,11 +92,11 @@ function LocalCard() {
       </Column>
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("公网IP"), local.pubIp)}
+      ${IPField(t("公网IP"), showIP(local.pubIp))}
       ${Field(t("直连延迟"), state.snap.lat.local ? state.snap.lat.local + "ms" : t("超时"), latColor(state.snap.lat.local))}
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("内网IP"), local.ip)}
+      ${IPField(t("内网IP"), showIP(local.ip))}
       ${Field(t("IPv4/IPv6"), `${local.ip ? "✓" : "✕"} / ${local.v6 ? "✓" : "✕"}`, local.v6 ? c("green") : c("sub"))}
     </Row>
     <Row gap=${8} fillWidth>
@@ -105,9 +105,6 @@ function LocalCard() {
     </Row>
     <Row gap=${8} fillWidth alignItems="center">
       ${Field(t("A记录"), match === null ? t("未测") : match ? t("一致") : t("不一致"), match === null ? c("dim") : match ? c("green") : c("amber"))}
-      <Column gap=${1} grow=${1} basis=${0} minWidth=${0}>
-        ${TX(t("A记录差异说明"), { fontSize: 8, textColor: c("dim"), maxLines: 2 })}
-      </Column>
     </Row>`);
 }
 
@@ -148,7 +145,7 @@ function ProxyCard() {
       </Box>
     </Row>
     <Row gap=${8} fillWidth>
-      ${IPField(t("出口IP"), exitIP(), { copy: exit.ip, mask: true })}
+      ${IPField(t("出口IP"), exitIP(), { copy: exitIP(), mask: true })}
       ${Field(t("延迟"), lat.proxy ? lat.proxy + "ms" : t("超时"), latColor(lat.proxy))}
     </Row>
     <Row gap=${8} fillWidth>

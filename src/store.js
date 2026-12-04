@@ -13,7 +13,7 @@ import {
 } from "./net.js";
 import { publish, publishFailure, previous } from "./alerts.js";
 import { brandIds, preload } from "./icons.js";
-import { flag, mask, nat } from "./format.js";
+import { clean, flag, mask, nat } from "./format.js";
 import { setLang, t } from "./i18n.js";
 
 const CACHE_KEY = "net.snapshot.v1";
@@ -71,7 +71,9 @@ export const isStale = () => !state.snap || Date.now() - state.lastLoadedAt > RE
 export const masked = () => state.masked || state.inputs.maskIP === true;
 
 /** 展示用的出口 IP */
-export const exitIP = () => (state.snap ? (masked() ? mask(state.snap.exit.ip) : state.snap.exit.ip) : "");
+export const exitIP = () => (state.snap ? showIP(state.snap.exit.ip) : "");
+/** 任何 IP 的展示值：打码开关打开时统一掩码（公网 IP / 内网 IP / 出口 IP 一视同仁） */
+export const showIP = ip => (masked() ? mask(ip) : clean(ip));
 
 /** 告警开关：<inputs> 里默认 true，显式关掉才不通知 */
 export const alertsEnabled = () => state.inputs.alerts !== false;
@@ -136,7 +138,9 @@ export async function exportJson() {
       surgeHint: state.surgeHint,
       error: state.error,
     };
-    await saveAs(`net-radar-${stamp()}.json`, JSON.stringify(report, null, 2));
+    // 打码开关打开时，导出文件里的 IP 也掩码：这份 JSON 通常会贴给机场/同事
+    const body = masked() ? JSON.stringify(report, (key, value) => (typeof value === "string" ? showIP(value) : value), 2) : JSON.stringify(report, null, 2);
+    await saveAs(`net-radar-${stamp()}.json`, body);
   } catch {
     $metrix.toast(t("导出失败"));
   }

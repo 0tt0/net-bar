@@ -4,7 +4,7 @@
 import { SCORE_GOOD, SCORE_WARN, LAT_GOOD, LAT_WARN, TITLE } from "../constants.js";
 import { brand, lucide } from "../icons.js";
 import { flag, prettyName } from "../format.js";
-import { state } from "../store.js";
+import { exitIP, state } from "../store.js";
 import { t } from "../i18n.js";
 import { clockLabel } from "../time.js";
 
@@ -42,7 +42,7 @@ function view() {
     node: prettyName((state.surge && state.surge.node) || e.city) || t("未识别"),
     place: e.city || e.cc || t("未识别"),
     flagName: flag(e.cc),
-    ip: e.ip,
+    ip: exitIP(),   // 小组件也是常驻可见面：打码开关打开时同样掩码
     mediaOk: s.media.filter(i => i.ok).length,
     aiOk: s.ai.filter(i => i.ok).length,
   };

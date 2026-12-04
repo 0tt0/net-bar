@@ -114,7 +114,7 @@ ${DNS_TAGS}
   </permissions>
 
   <inputs>
-    <input name="maskIP" type="bool" default="false" label="IP 打码"
+    <input name="maskIP" type="bool" default="true" label="IP 打码"
            help="显示时把 IP 中间两段换成 *（仅影响面板/小组件上的出口 IP）。">
       <locale lang="en" label="Mask IP" help="Replace the middle two octets of the exit IP with * in the panel and widgets." />
     </input>
