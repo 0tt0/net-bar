@@ -420,7 +420,8 @@ async function tlsHandshake() {
       return 0;
     } finally {
       try {
-        await socket.close();
+        void Promise.resolve(socket && socket.close()).catch(() => {
+        });
       } catch {
       }
     }
@@ -453,7 +454,7 @@ async function udp443() {
       };
       const timer = setTimeout(() => finish(false), UDP_TIMEOUT);
       socket.once("message", () => finish(true));
-      socket.once("error", () => finish(false));
+      socket.once("error", (e) => finish(/proxy|unavailable/i.test(String(e && e.message || e)) ? null : false));
       socket.connect(target.port, target.host, () => socket.send(quicProbe()));
     });
     return { ok: answered, ms: Math.round(performance.now() - started) };

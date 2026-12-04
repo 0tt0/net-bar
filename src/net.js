@@ -184,7 +184,8 @@ export async function tlsHandshake() {
     } catch {
       return 0;
     } finally {
-      try { await socket.close(); } catch { /* 已经关了 */ }
+      // 不 await：拨号失败时底层可能仍在跑，等 close() 会把整轮诊断拖到宿主的 10s 上限
+      try { void Promise.resolve(socket && socket.close()).catch(() => {}); } catch { /* 已经关了 */ }
     }
   };
 
@@ -220,7 +221,9 @@ export async function udp443() {
       const finish = value => { clearTimeout(timer); resolve(value); };
       const timer = setTimeout(() => finish(false), UDP_TIMEOUT);
       socket.once("message", () => finish(true));
-      socket.once("error", () => finish(false));
+      // 宿主经代理时 UDP 直接不可用（UDP is unavailable through the selected proxy），
+      // 这不是「UDP 443 被封」，落 null 让 UI 显示「未测」，避免误报成「✕」。
+      socket.once("error", e => finish(/proxy|unavailable/i.test(String((e && e.message) || e)) ? null : false));
       socket.connect(target.port, target.host, () => socket.send(quicProbe()));
     });
     return { ok: answered, ms: Math.round(performance.now() - started) };

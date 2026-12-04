@@ -278,19 +278,12 @@ function audit(barText) {
         if (line.includes(needle)) mark(api, where);
       }
       for (const [needle, api] of MODULE_API) {
-        if (line.includes(`"${needle}"`)) mark(api, where);
+        // 单双引号都算：只用双引号会把 hostModule('node:dgram') 漏掉
+        if (line.includes(needle)) mark(api, where);
       }
-      // 写死的套接字目标必须出现在 constants 的清单里，否则运行时权限对不上
-      for (const hit of line.matchAll(/connect\(\s*[`"']([a-z0-9.*-]+):(\d+)/gi)) {
-        if (!expectedTls.includes(`tls://${hit[1]}:${hit[2]}`)) {
-          throw new Error(`套接字目标与 TLS_TARGETS 不一致：${where}: ${hit[0]}`);
-        }
-      }
-      for (const hit of line.matchAll(/connect\(\s*(\d+)\s*,\s*[`"']([a-z0-9.*-]+)/gi)) {
-        if (!expectedUdp.includes(`udp://${hit[2]}:${hit[1]}`)) {
-          throw new Error(`套接字目标与 UDP_TARGETS 不一致：${where}: ${hit[0]}`);
-        }
-      }
+      // 说明：套接字目标与权限的双向一致性由下面的 tls/udp sameSet 断言保证
+      // （这里原来有两条只匹配字面量 connect("host:port") 的规则，实际调用点是模板字符串，
+      //  永远不匹配 —— 死规则已删除，避免给人「已经校验过」的错觉）。
       const command = line.match(/\$metrix\.system\(\s*"([^"]+)"/);
       if (command) {
         const hit = SYSTEM_API.find(([prefix]) => command[1].startsWith(prefix) || command[1] === prefix);
