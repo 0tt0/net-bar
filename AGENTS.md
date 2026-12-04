@@ -88,7 +88,7 @@ pnpm check      # XML、脚本语法、与 src/ 构建一致
 
 ## 截图
 
-`screens/` 里的图都由本地 API 真实渲染产生，不是手绘：
+`docs/` 里的图都由本地 API 真实渲染产生，不是手绘：
 
 ```sh
 # 面板（/v0/check，带 PNG）

@@ -16,15 +16,15 @@
 
 **看板**：顶栏给出当前策略；左卡是本地网络（公网 IP、内网 IP、直连延迟、IPv4/IPv6、DNS），右卡是当前代理（出口 IP、延迟、NAT、UDP/QUIC、协议）；两张卡的字段逐格对应，两个 IP 在同一行；下面是流媒体与 AI 两个服务网格，底部一条 ISP / 属性类型 / 纯净评分 / 风险等级。
 
-![看板](screens/panel-zh-dark.webp)
+![看板](docs/panel-zh-dark.webp)
 
 **刘海**：岛内是雷达图标 + 纯净分，悬停或点击展开为带进度条的明细。
 
-![刘海](screens/notch-expanded.webp)
+![刘海](docs/notch-expanded.webp)
 
 **系统小组件**：小 / 中 / 大三档，大号带 12 个服务的完整列表。
 
-![小组件](screens/widget-medium.webp)
+![小组件](docs/widget-medium.webp)
 
 ## 用起来
 

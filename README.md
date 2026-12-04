@@ -16,15 +16,15 @@ Open the link, then open the downloaded file — Metrix.Bar imports `.bar` files
 
 **Panel** — policy in the header; local network (public IP, LAN IP, direct latency, IPv4/IPv6, DNS) on the left, proxy (exit IP, latency, NAT, UDP/QUIC, protocol) on the right; the two cards line up field by field, with both IPs on the same row; streaming and AI service grids below; ISP / IP type / purity / risk in the footer.
 
-![Panel](screens/panel-en-light.webp)
+![Panel](docs/panel-en-light.webp)
 
 **Notch** — radar icon and purity score in the island; hover or click for the meters.
 
-![Notch](screens/notch-expanded.webp)
+![Notch](docs/notch-expanded.webp)
 
 **Widget** — small, medium and large; the large size lists all 12 services.
 
-![Widget](screens/widget-medium.webp)
+![Widget](docs/widget-medium.webp)
 
 ## Using it
 
